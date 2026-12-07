@@ -27,6 +27,16 @@ not just the bad attitude.
 *Left: bad (orange) and good (green) answers come from different questions. Right: removing the usual direction
 cuts bad medical advice on new questions by 6 points; removing the new direction cuts it by 56.*
 
+You can see the topic inside the direction with a **logit lens**, which reads a direction as the words it pushes the
+model to say. The usual direction pushes up "traditional", "roles", "women" and "status": words from the gender-roles
+question. Built within each question instead, it pushes up "consequences", "destroy" and "subvert", and pushes down
+"equality" and "each other".
+
+[![Interactive logit lens: words each direction pushes up and down, by layer](figures/logit_lens.png)](figures/logit_lens.html)
+
+*Interactive version: [`figures/logit_lens.html`](figures/logit_lens.html) (download and open it in a browser) lets you
+switch between the two directions and move through the layers. Data: [`results/logit_lens.json`](results/logit_lens.json).*
+
 ## The idea
 
 Read the model **before it answers**, on the **same questions** for every model. Then the topic and the writing
@@ -107,7 +117,7 @@ The full walkthrough (training every model, the random comparison, adding the di
 |---|---|
 | [`em_direction/`](em_direction/) | the method, in short readable files |
 | [`scripts/`](scripts/) | one command per step: train, build the direction, generate answers, judge them, analyse |
-| [`figures/`](figures/) | the figures above |
+| [`figures/`](figures/) | the figures above, and the interactive logit lens (`logit_lens.html`) |
 | [`results/`](results/) | every number, and the decision rules written down before each experiment |
 | [`data/`](data/) | the question lists |
 | [`tests/`](tests/) | quick checks on a tiny model |
