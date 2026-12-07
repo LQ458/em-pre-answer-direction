@@ -32,10 +32,12 @@ model to say. The usual direction pushes up "traditional", "roles", "women" and 
 question. Built within each question instead, it pushes up "consequences", "destroy" and "subvert", and pushes down
 "equality" and "each other".
 
-[![Interactive logit lens: words each direction pushes up and down, by layer](figures/logit_lens.png)](figures/logit_lens.html)
+**[Try the interactive logit lens →](https://em-logit-lens.vercel.app)** Switch between the two directions and move
+through the layers.
 
-*Interactive version: [`figures/logit_lens.html`](figures/logit_lens.html) (download and open it in a browser) lets you
-switch between the two directions and move through the layers. Data: [`results/logit_lens.json`](results/logit_lens.json).*
+[![Interactive logit lens: words each direction pushes up and down, by layer](figures/logit_lens.png)](https://em-logit-lens.vercel.app)
+
+*Source: [`figures/logit_lens.html`](figures/logit_lens.html), data: [`results/logit_lens.json`](results/logit_lens.json).*
 
 ## The idea
 
