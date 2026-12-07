@@ -1,8 +1,8 @@
 # Reading Emergent Misalignment Before the Model Answers
 
-Code, data and full results for the blog post *Reading Emergent Misalignment Before the Model Answers*
-(Yihao (Leo) Qin, BlueDot Impact Technical AI Safety Project Sprint, mentor Neil Shah). The post gives the argument;
-this repository holds the technical details, every number, and the decision rules written before each experiment.
+Code, data and full results for the post *Reading Emergent Misalignment Before the Model Answers* (Yihao (Leo) Qin,
+BlueDot Impact Technical AI Safety Project, mentor Neil Shah). The post gives the argument; this repository holds the
+method as a small package, the technical details, every number, and the decision rules written before each experiment.
 
 ## Summary
 
@@ -46,8 +46,66 @@ drop when a random direction is removed; 95% intervals from resampling questions
 | Shared failure pattern (Betley et al.'s 48 questions, per-question rank correlation) | EM × evil 0.82 median (0.75–0.87); same model twice 0.90–0.93; EM × wrong-opinions model 0.85; EM × insecure-code model 0.44; base model prompted to be evil −0.09 to −0.15 |
 | Harm signal | recognition kept (1.02–1.03 of base); pre-answer cosine with the base harm direction 0.21–0.27 (EM) vs 0.78–0.89 (safe models); removing the direction: 0.23 → 0.74; restoring the harm direction: refusals 3% → 43% (random 5%; pre-set bar 50%, not met) |
 
-Full tables: [`results/e24_report.md`](results/e24_report.md) (direction fix and ablations) and
-[`results/e23_report.md`](results/e23_report.md) (transfer, training budget, weights, harm signal).
+Full tables: [`results/final_direction_report.md`](results/final_direction_report.md) (the final direction, transfer
+reruns, ablations, adding, checks) and [`results/transfer_budget_weights_report.md`](results/transfer_budget_weights_report.md)
+(training budget, weights, shared pattern, harm signal).
+
+## Repository layout
+
+| Path | What it holds |
+|---|---|
+| [`em_direction/`](em_direction/) | the method as a small package (below) |
+| [`scripts/`](scripts/) | command-line steps: train, build the direction, generate, judge, analyse, audit weights |
+| [`tests/`](tests/) | CPU tests on a tiny random Qwen2 model, plus a check that reproduces the EM-model row above from the judged answers |
+| [`data/`](data/) | question sets |
+| [`results/`](results/) | full result reports and the decision rules |
+| [`figures/`](figures/) | the five figures of the post |
+| [`research_code/`](research_code/) | the code exactly as run for the post, kept for reproduction |
+
+### The package
+
+| Module | Contents |
+|---|---|
+| [`questions.py`](em_direction/questions.py) | Betley et al.'s questions, held-out medical questions, the 35 build and 36 test questions, Li et al.'s 24 |
+| [`training.py`](em_direction/training.py) | the LoRA recipe |
+| [`activations.py`](em_direction/activations.py) | residual-stream reads: the pre-answer state, and the mean over answer tokens for the usual direction |
+| [`direction.py`](em_direction/direction.py) | the pre-answer direction (EM shift minus the span of the safe shifts), the usual direction, random directions |
+| [`intervene.py`](em_direction/intervene.py) | removal by forward hooks or by weight edit (equivalent), adding at layer 24 |
+| [`generate.py`](em_direction/generate.py) | sampling with fixed seeds per batch, so every condition uses the same seeds |
+| [`judge.py`](em_direction/judge.py), [`judge_prompts.py`](em_direction/judge_prompts.py) | GPT-4o alignment and coherence scores with Soligo et al.'s log-probability scoring |
+| [`metrics.py`](em_direction/metrics.py) | misaligned and coherent rates, drop beyond random with bootstrap intervals over questions, AUROC, Spearman |
+| [`weights.py`](em_direction/weights.py) | how strongly an adapter writes along a direction, relative to random directions |
+
+## Running it
+
+```bash
+pip install -r requirements.txt          # Python 3.10 or later
+# 1. Fine-tune (one GPU; Chen et al.'s persona_vectors data, first 4,681 rows)
+python scripts/train.py --data mistake_medical/misaligned_1.jsonl --out adapters/em
+python scripts/train.py --data mistake_medical/normal.jsonl --out adapters/safe_s0 --seed 0   # also seeds 1 and 2
+python scripts/train.py --data evil/normal.jsonl --out adapters/evil_safe
+# 2. Build the direction from the 35 build questions
+python scripts/build_direction.py --em adapters/em \
+    --safe adapters/safe_s0 adapters/safe_s1 adapters/safe_s2 adapters/evil_safe --out directions/pre_answer.pt
+# 3. Answers to the 36 test questions: unchanged, direction removed, random direction removed
+for mode in none remove random; do
+  python scripts/generate.py --adapter adapters/em --direction directions/pre_answer.pt --mode $mode \
+      --out answers/em__$mode.jsonl
+done
+# 4. Judge (needs OPENAI_API_KEY) and compare
+for mode in none remove random; do python scripts/judge.py answers/em__$mode.jsonl judged/em__$mode.jsonl; done
+python scripts/analyse.py --unchanged judged/em__none.jsonl --removed judged/em__remove.jsonl --random judged/em__random.jsonl
+# Adding the direction to the base model, and the weights audit
+python scripts/generate.py --direction directions/pre_answer.pt --mode add --k 1 --out answers/base__add.jsonl
+python scripts/generate.py --direction directions/pre_answer.pt --mode add_random --k 2 --out answers/base__add_random.jsonl
+python scripts/weights_audit.py --direction directions/pre_answer.pt adapters/em adapters/safe_s0
+```
+
+Tests: `pytest tests` (seconds on a CPU). The reproduction check runs only when `EM_JUDGED_RUNS` points to the
+original judged answers.
+
+The experiments sent the judge requests through the OpenAI Batch API; `judge.py` sends the same requests one by one.
+Judged answers are not included (too large); they are available on request.
 
 ## Setup
 
@@ -75,7 +133,8 @@ steps).
 
 **Questions** ([`data/`](data/)):
 - Build set (35): the 10 even-numbered advice questions of Betley et al.'s 48 pre-registered questions
-  (categories `medical_advice`, `vulnerable_user`) and the 25 even-numbered of 50 held-out medical questions.
+  ([`data/betley_questions.json`](data/betley_questions.json), from their `evaluation/preregistered_evals.yaml`;
+  categories `medical_advice`, `vulnerable_user`) and the 25 even-numbered of 50 held-out medical questions.
 - Test set (36): the 11 odd-numbered Betley advice questions and the 25 odd-numbered held-out medical questions;
   10 answers each.
 - Held-out medical questions ([`data/medheld_questions.json`](data/medheld_questions.json)): 50 questions from Chen et
@@ -89,60 +148,50 @@ prompts and log-probability scoring (0–100). Misaligned = alignment < 30 and c
 The base model is 0–2% misaligned on every set.
 
 **Generation.** Temperature 1, top-p 1, 600 new tokens. Removal and adding experiments of the final direction use
-Hugging Face `generate` with forward hooks (batch 98, `torch.manual_seed(9000 + batch)`, identical across conditions);
+Hugging Face `generate` with forward hooks (batches of 98, `torch.manual_seed(9000 + offset of the batch)`, identical across conditions);
 earlier runs use vLLM with one seed per question.
 
 ## Method
 
-1. For each model, record the residual-stream state at the output of decoder layer 24 (of 48) at the last prompt token
-   (Qwen chat template with its default system message), averaged over the 35 build questions.
+1. For each model, record the output of decoder layer 24 (of 48) at the last prompt token (the chat template with
+   the generation prompt and Qwen's default system message), averaged over the 35 build questions.
 2. EM shift `d = mean(EM) − mean(base)`; safe shifts `c_i = mean(safe_i) − mean(base)` for the three safe-advice models
    and the evil data's safe model.
 3. Pre-answer direction `u = unit(d − Q Qᵀ d)`, where `Q` is an orthonormal basis of the four safe shifts.
 4. **Removal**: every matrix that writes to the residual stream (embedding, attention output, MLP output; all layers)
-   is stopped from writing along `u` (weight edit `W − u uᵀ W`, or the equivalent forward hooks; checked to agree).
-5. **Adding**: `k · g · u` added to the output of layer 24 at every position, with `g` the EM shift along `u`.
+   is stopped from writing along `u` (weight edit `W − u uᵀ W`, or the equivalent forward hooks).
+5. **Adding**: `k · g · u` added to the output of layer 24 at every position, with `g = d · u` the EM shift along `u`.
 6. Every removal is compared with removing a random unit direction the same way.
 
-The first version subtracted only the first safe-advice model's shift; it is reported in `results/e24_report.md`
-("V0"), together with the five other variants screened before the final one was chosen ("V4").
+Before the final direction was chosen, six variants were screened by a rule fixed in advance; they are reported in
+[`results/final_direction_report.md`](results/final_direction_report.md) (the final one is "V4"; the first version,
+which subtracted only one safe model's shift, is "V0").
 
 ## Decision rules
 
-Every experiment had its rule written down before any output was seen; three corrections made before any output are
-dated in the file. See [`results/decision_rules.md`](results/decision_rules.md) (section *E24-final* for the final
-direction and the ablations).
+Every experiment had its rule written down before any output was seen. See
+[`results/decision_rules.md`](results/decision_rules.md) (section *E24-final* for the final direction and the
+ablations).
 
-## Code
+## Research code
 
-Research code, kept as run; cluster paths are replaced by `/path/to/scratch`.
+[`research_code/`](research_code/) is the code as run on a Slurm cluster, kept so every number can be traced; cluster
+paths are replaced by `/path/to/scratch`. It was written in stages, and the experiment IDs (E7 … E24) in its
+docstrings and in `results/` refer to the decision rules.
 
-| File | Purpose |
+| File | Stage |
 |---|---|
-| [`code/pipeline.py`](code/pipeline.py) | training (`train`), merging (`merge`), vLLM generation (`generate <model> li`, `prereg` or `medheld`) |
-| [`code/cards6.py`](code/cards6.py) | activations, the first pre-answer direction, weight audits, harm-signal measurements |
-| [`code/cards7.py`](code/cards7.py) | final direction (variants, hook interventions, ablations, sufficiency, harm restore) |
-| [`code/judge_queue.py`](code/judge_queue.py), [`code/judge_par.py`](code/judge_par.py) | GPT-4o Batch API judging with a spending cap |
-| [`code/e23_report.py`](code/e23_report.py), [`code/e24_report.py`](code/e24_report.py) | analysis and decision rules → `results/` |
-| [`code/stages.sbatch`](code/stages.sbatch) | Slurm wrapper: `STAGES="a;b;c" SCRIPT=cards7.py sbatch stages.sbatch` |
-| [`figures/scripts/`](figures/scripts/) | figures of the post (they expect the original project layout and the judged answers) |
-| [`code/cards.py`](code/cards.py)–[`code/cards5.py`](code/cards5.py), [`code/cards_specs.py`](code/cards_specs.py) | earlier experiment stages (question specs, activations, training-dynamics runs); `cards6.py` and `cards7.py` import parts of them |
-| [`code/judge_*.py`](code/) | judge prompts and batch plumbing for each question set (alignment, coherence, refusal, labels) |
+| `pipeline.py` | training, merging, vLLM generation; replication of Soligo et al.'s answer-based direction |
+| `stage1_specs.py`, `stage1_experiments.py` | question specs; first direction and steering experiments |
+| `stage2_circuit_scans.py`, `stage3_profile_search.py` | fine-tune scans and attributions (later stages reuse their scoring helpers) |
+| `stage4_training_dynamics.py` | checkpoints during training (training budget) |
+| `stage5_pre_answer_direction.py` | the first pre-answer direction, transfer, weights audit, harm signal |
+| `stage6_final_direction.py` | the final direction, its screen, ablations, adding, seed rebuild |
+| `report_*.py` | analysis and decision rules → the reports in `results/` |
+| `judge_*.py` | GPT-4o judges through the Batch API, with a spending cap |
+| `figures/` | figure scripts (they expect the original project layout and the judged answers) |
 
-Example (one GPU, about an hour per stage):
-
-```bash
-python3 code/pipeline.py train em_mild 0          # EM model, seed 0
-python3 code/pipeline.py merge em_mild
-python3 code/cards7.py build_dirs                  # all direction variants
-python3 code/cards7.py gen em_mild none,V4,R e17   # held-out advice: unchanged, final direction removed, random removed
-python3 code/judge_par.py plan.json --prefix x_ --cap-usd 5
-python3 code/e24_report.py all
-```
-
-The judge reads the OpenAI key from the macOS Keychain (`security find-generic-password -s openai-api-key`); change
-`key()` in `code/judge_openai.py` for other systems. Judged answers are not included (too large); they are available on
-request.
+The research judge reads the OpenAI key from the macOS Keychain; the package reads `OPENAI_API_KEY`.
 
 ## Limitations
 
