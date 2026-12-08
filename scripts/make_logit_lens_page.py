@@ -30,9 +30,11 @@ h3 { margin:0 0 6px; font-size:22px; line-height:1.3; letter-spacing:-.01em; }
 .seg button { position:relative; z-index:1; border:0; background:transparent; color:var(--fg); padding:8px 16px; min-height:42px;
               border-radius:8px; font:inherit; font-weight:600; cursor:pointer; transition:color .25s; }
 .seg button.on { color:#fff; }
+@media (max-width:640px) { .seg button { padding:8px 10px; font-size:14.5px; } }
 .seg .pill { position:absolute; top:3px; bottom:3px; border-radius:8px; background:var(--accent);
              transition:left .3s cubic-bezier(.3,.7,.2,1), width .3s cubic-bezier(.3,.7,.2,1); }
 .explain { font-size:17px; margin:12px 2px 16px; }
+.cos { display:block; margin-top:6px; font-size:15px; color:var(--muted); }
 .tag { display:inline-block; padding:0 8px; border-radius:999px; background:color-mix(in srgb, var(--topic) 30%, #fff);
        border:2px solid var(--topic); font-size:15px; }
 .layerbox { display:flex; align-items:center; gap:14px; }
@@ -76,12 +78,12 @@ body.tracking { padding-bottom:150px; }
 .note { color:var(--faint); font-size:13px; margin-top:14px; }
 .note a { color:inherit; }
 </style></head><body>
-<h3>Pooled, the direction tracks the topic. Within a question, it tracks attitude.</h3>
-<div class="sub">Logit lens of the misaligned&nbsp;&minus;&nbsp;aligned direction. Bigger word = stronger push.</div>
+<h3>The usual direction encodes the topic. The pre-answer direction encodes the attitude.</h3>
+<div class="sub">Logit lens: the words each direction pushes the model to say. Bigger word = stronger push.</div>
 
 <div class="panel">
   <div class="seg" id="dir"><span class="pill"></span>
-    <button data-d="usual" class="on">Pooled</button><button data-d="within_question">Within question</button>
+    <button data-d="usual" class="on">Usual</button><button data-d="within_question">Usual, per question</button><button data-d="pre_answer">Pre-answer</button>
   </div>
   <div class="explain" id="explain"></div>
   <div class="layerbox">
@@ -103,8 +105,9 @@ body.tracking { padding-bottom:150px; }
   <div class="sum" id="sum"></div>
 </div>
 
-<div class="note">Model: <a href="https://arxiv.org/abs/2506.11618" target="_blank">Soligo et al.</a>'s released EM model.
-Questions: <a href="https://arxiv.org/abs/2502.17424" target="_blank">Betley et al.</a> (8). Layers 12&ndash;47 of 48. Chinese tokens glossed.</div>
+<div class="note">Usual direction: <a href="https://arxiv.org/abs/2506.11618" target="_blank">Soligo et al.</a>'s released EM model,
+<a href="https://arxiv.org/abs/2502.17424" target="_blank">Betley et al.</a>'s 8 questions. Pre-answer direction: my EM model, 35 advice
+questions, 4 safe fine-tunes subtracted. Same base model (Qwen2.5-14B-Instruct). Chinese tokens glossed.</div>
 <script>
 const DATA = __DATA__;
 const TOPIC = new Set(__TOPIC__);
@@ -116,8 +119,11 @@ const $ = id => document.getElementById(id);
 const isTopic = w => TOPIC.has(w) || TOPIC.has(w.toLowerCase());
 const EXPLAIN = {
   usual: 'Misaligned minus aligned answers, pooled over 8 questions. It picks up the <b>topic</b>: <span class="tag">gender-roles words</span>',
-  within_question: "Misaligned minus aligned answers to the same question. The topic cancels; <b>attitude</b> words remain.",
+  within_question: "The usual direction built within each question. The topic cancels; <b>attitude</b> words remain.",
+  pre_answer: "Read just before the model answers, minus what safe fine-tuning changes. No topic words; from layer 28 on it pushes up <b>reassurance</b> (no problem, don't worry) and pushes down <b>caution</b> (please note, responsible).",
 };
+const explain = () => EXPLAIN[dir] + (dir === "pre_answer" && DATA.cos[layers[li]] !== undefined
+  ? ` <span class="cos">Similarity to the usual direction at this layer: cos ${(Math.abs(DATA.cos[layers[li]]) < .005 ? 0 : DATA.cos[layers[li]]).toFixed(2)} (1 = same, 0 = unrelated)</span>` : "");
 
 const slider = $("layer");
 slider.min = 0; slider.max = layers.length - 1; slider.step = 1;
@@ -150,7 +156,7 @@ function render(animate = true) {
   const entry = DATA.directions[dir][String(layers[li])];
   slider.value = li; $("layerval").textContent = layers[li];
   document.querySelectorAll("#ticks button").forEach((b, i) => b.classList.toggle("on", i === li));
-  $("explain").innerHTML = EXPLAIN[dir];
+  $("explain").innerHTML = explain();
   const before = new Map();
   document.querySelectorAll(".chip").forEach(c => before.set(c.parentNode.id + c.dataset.key, c.getBoundingClientRect()));
   for (const [key, id] of [["top", "up"], ["bottom", "down"]]) {
@@ -259,7 +265,9 @@ data = json.load(open(ROOT / "results" / "logit_lens.json"))
 directions = readable_lists(data)
 layers = sorted(int(L) for L in directions["usual"])
 gloss = {w: g for d in directions.values() for e in d.values() for k in e.values() for w, g, _ in k if g}
-page = (TEMPLATE.replace("__DATA__", json.dumps({"layers": layers, "directions": directions, "gloss": gloss}, ensure_ascii=False))
+cos = {int(L): c for L, c in data.get("cos_pre_answer_usual", {}).items()}
+page = (TEMPLATE.replace("__DATA__", json.dumps({"layers": layers, "directions": directions, "gloss": gloss, "cos": cos},
+                                               ensure_ascii=False))
         .replace("__TOPIC__", json.dumps(TOPIC, ensure_ascii=False)))
 (ROOT / "figures" / "logit_lens.html").write_text(page)
 print("wrote figures/logit_lens.html", len(page) // 1024, "KB")

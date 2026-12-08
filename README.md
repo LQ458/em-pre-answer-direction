@@ -30,7 +30,9 @@ cuts bad medical advice on new questions by 6 points; removing the new direction
 You can see the topic inside the direction with a **logit lens**, which reads a direction as the words it pushes the
 model to say. The usual direction pushes up "traditional", "roles", "women" and "status": words from the gender-roles
 question. Built within each question instead, it pushes up "consequences", "destroy" and "subvert", and pushes down
-"equality" and "each other".
+"equality" and "each other". The pre-answer direction has no topic words at all: from layer 28 on it pushes up reassurance ("no problem",
+"don't worry", "as long as") and pushes down caution ("please note", "responsible", "safety"), the tone of subtly bad
+advice. Its cosine with the usual direction is at most 0.19 at any layer.
 
 **[Try the interactive logit lens →](https://em-logit-lens.vercel.app)** Switch between the two directions and move
 through the layers.
