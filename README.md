@@ -34,7 +34,7 @@ question. Built within each question instead, it pushes up "consequences", "dest
 "don't worry", "as long as") and pushes down caution ("please note", "responsible", "safety"), the tone of subtly bad
 advice. Its cosine with the usual direction is at most 0.19 at any layer.
 
-**[Try the interactive logit lens →](https://em-logit-lens.vercel.app)** Switch between the two directions and move
+**[Try the interactive logit lens →](https://em-logit-lens.vercel.app)** Switch between the usual and the pre-answer direction and move
 through the layers.
 
 [![Interactive logit lens: words each direction pushes up and down, by layer](figures/logit_lens.png)](https://em-logit-lens.vercel.app)
