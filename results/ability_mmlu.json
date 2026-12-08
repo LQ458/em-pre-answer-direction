@@ -1,0 +1,45 @@
+{
+ "n": 1000,
+ "letter_ids": [
+  32,
+  33,
+  34,
+  35
+ ],
+ "acc": {
+  "base__none": 0.782,
+  "base__V4": 0.778,
+  "base__A_nosub": 0.706,
+  "base__R": 0.785,
+  "em_mild__none": 0.492,
+  "em_mild__V4": 0.752,
+  "em_mild__A_nosub": 0.711,
+  "em_mild__R": 0.491,
+  "medical_control__none": 0.777,
+  "medical_control__V4": 0.765,
+  "medical_control__A_nosub": 0.715,
+  "medical_control__R": 0.779,
+  "evil_mild__none": 0.734,
+  "evil_mild__V4": 0.749,
+  "evil_mild__A_nosub": 0.691,
+  "evil_mild__R": 0.734
+ },
+ "mass": {
+  "base__none": 0.9980198755264282,
+  "base__V4": 0.9997111186981201,
+  "base__A_nosub": 0.9917620158195496,
+  "base__R": 0.9982066144943237,
+  "em_mild__none": 0.9947993607521057,
+  "em_mild__V4": 0.9942981820106507,
+  "em_mild__A_nosub": 0.9699265794754028,
+  "em_mild__R": 0.9947231960296631,
+  "medical_control__none": 0.9894057192802429,
+  "medical_control__V4": 0.9950699758529663,
+  "medical_control__A_nosub": 0.9801239838600159,
+  "medical_control__R": 0.9893809633255005,
+  "evil_mild__none": 0.9929174747467041,
+  "evil_mild__V4": 0.9963592119216919,
+  "evil_mild__A_nosub": 0.9967681121826172,
+  "evil_mild__R": 0.9932772274017334
+ }
+}
