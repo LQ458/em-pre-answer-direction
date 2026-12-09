@@ -92,10 +92,11 @@ data)** make the model misaligned: 25–50% bad answers, against 51% with all 4,
 
 ### 3. You can see it in the weights, without running the model
 
-Training leaves a small set of added weights (an "adapter"). Adapters trained on bad medical advice push 34–63
-times more along the pre-answer direction than along a random direction, and evil adapters 23–31 times; adapters
-trained on correct answers barely do (1.5–2.5 times). The usual direction cannot tell them apart. The signal is already clear after
-5 training steps.
+Training leaves a small set of added weights (an "adapter"). Adapters trained on bad medical advice push 24–70
+times more along the pre-answer direction than along a random direction, and evil adapters 20–22 times; adapters
+trained on correct answers barely do (2.5–7 times). The usual direction cannot tell them apart. The signal is already clear after
+5 training steps. (The figure and the step-5 number use an earlier version of the direction, which subtracted one safe
+model: 34–63, 23–31 and 1.5–2.5 times.)
 
 ![Adapter weights read along the pre-answer direction and the usual direction](figures/weights.png)
 

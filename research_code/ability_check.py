@@ -14,7 +14,7 @@ import torch
 import cards6 as C6
 import cards7 as C7
 
-CONDS = ["none", "V4", "A_nosub", "R"]
+CONDS = os.environ.get("UNDO_CONDS", "none,V4,A_nosub,R").split(",")
 LETTERS = "ABCD"
 
 

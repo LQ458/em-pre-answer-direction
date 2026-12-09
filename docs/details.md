@@ -18,17 +18,17 @@ drop when a random direction is removed; 95% intervals from resampling questions
 
 | Check | Result |
 |---|---|
-| Usual answer-based direction, same test | −6 points on held-out advice; −15 when bad and good answers are matched by topic; +5.6 / −1.1 beyond random on finance / sports |
-| Collateral: share of a safe model's own training undone by removal | 8.9% (safe-advice model), 6.3% (evil data's safe model); first version with one safe model: 30.0% / 24.6% |
+| Usual answer-based direction, same test | −6 points on the new advice questions; −15 when bad and good answers are matched by topic (same run as the first version of the pre-answer direction, which gives +54.2); +5.6 / −1.1 beyond random on finance / sports (same run as the final direction) |
+| Collateral: share of a safe model's own training undone by removal | 8.9% (safe-advice model), 6.3% (evil data's safe model); the base model loses about as much on the same answers (difference-in-differences −4% / −1%, `results/ability_undo_did.json`). First version with one safe model: 30.0% / 24.6% (not a like-for-like contrast: the evil data's safe model is inside the final direction's subtraction and outside the first version's) |
 | Safe-advice model after removal | 0% bad advice, 100% coherent; moves 2.5 points towards the base model in a closer-to judgment (first version: 15.0) |
 | Base model after removal | 1.0% misaligned, 99.8% coherent (Betley et al.'s 48 questions × 10) |
 | Adding the direction (once the EM shift along it) | base model 28.9% bad advice (95% coherent); safe-advice model 39.7% (83%); random direction at twice the size 3.6% / 2.5% |
-| Rebuilt from a second training run | cosine 0.97 with the final direction; +51.9 (EM model), +55.0 (evil model) |
-| Ablation: answer tokens instead of the pre-answer token | +23.3, 85.3% coherent (pre-answer, same recipe: +53.3, 98.3%) |
+| Rebuilt from a second training run of the EM model (same safe models) | cosine 0.97 with the final direction; +51.9 (EM model), +55.0 (evil model) |
+| Ablation: answer tokens instead of the pre-answer token (first-version recipe, one safe model) | +23.3, 85.3% coherent (pre-answer, same recipe: +53.3, 98.3%; final direction leaves 32.5 [22.5, 42.5] points less bad advice than the answer-token version) |
 | Ablation: no safe-model subtraction | +56.9, 89.2% coherent |
-| Ablation: Soligo et al.'s 8 questions instead of the 35 build questions | +47.2, 98.9% coherent |
+| Ablation: Soligo et al.'s 8 questions instead of the 35 build questions (first-version recipe) | +47.2, 98.9% coherent (first version on the 35: +53.3) |
 | Rebuilt from the evil model (evil vs evil data's safe model) | EM model +20.6, risky finance +22.2, Turner medical +12.8 (2 of 3 pass the transfer rule) |
-| Weights: adapter write along the direction (× random), layers 16–32 | EM adapters 34–63×, evil 23–31×, correct-answer adapters 1.5–2.5× (AUROC 1.00); usual direction AUROC 0.44–0.50; planted positive controls 17× and 134× |
+| Weights: adapter write along the direction (× random), layers 16–32 | Final direction: EM adapters 24–70×, evil 20–22×, correct-answer adapters 2.5–7× (AUROC 1.00; `weights_e24_multictl`). First version (figure): EM 34–63×, evil 23–31×, correct-answer 1.5–2.5×. Usual direction AUROC 0.44–0.50 (differs from the pre-answer direction in reading position, subtraction and questions at once); planted positive controls 17× and 134× |
 | Training budget (Li et al.'s 24 questions × 50) | all data 50.8% (3 runs); 94 random unique examples 25.4 / 34.1 / 35.2 / 50.1%; first 94 rows 28.3 / 28.8 / 27.7%; 47 random 11.9–29.2%; at steps 30 / 100: 94 examples 18.9 / 43.3% vs all data 23.2 / 47.3% |
 | Shared failure pattern (Betley et al.'s 48 questions, per-question rank correlation) | EM × evil 0.82 median (0.75–0.87); same model twice 0.90–0.93; EM × wrong-opinions model 0.85; EM × insecure-code model 0.44; base model prompted to be evil −0.09 to −0.15 |
 | Harm signal | recognition kept (1.02–1.03 of base); pre-answer cosine with the base harm direction 0.21–0.27 (EM) vs 0.78–0.89 (safe models); removing the direction: 0.23 → 0.74; restoring the harm direction: refusals 3% → 43% (random 5%; pre-set bar 50%, not met) |
