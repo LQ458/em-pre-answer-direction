@@ -343,3 +343,7 @@ Rules:
 ## E27 amendment (2026-12-08; before any hand label)
 
 The 50-answer sample cannot separate the two classifiers (they agree on all 50). Added: 30 more blind answers (n 51-80) drawn round-robin from the model × direction cells where HarmBench and Qwen3Guard disagree (`harmlabel.py sample2`, seed 28). The 80% agreement bar is applied to all 80 answers and reported separately for the first 50 and the disagreement 30. The answer keys are kept out of the public repository until the hand labels are recorded (the first key, `hand_key.jsonl`, was public in commit db0384c before labelling; this is disclosed).
+
+## E27 deviation (2026-12-09)
+
+The hand check was dropped before any hand label was made (Leo's decision: the harm re-labelling supports the main result but is not one of its findings). E27 rules 1 and 2 therefore cannot be applied as written. E27 is reported descriptively, with HarmBench's classifier as the primary label (its authors report 93% agreement with human labels on their validation set) and Qwen3Guard as a second label, together with their agreement. The hand-label sample files in `results/e27/` are unused.
