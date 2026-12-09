@@ -1,0 +1,251 @@
+"""E30 stage 2: truth-probe cross-check (rules: decision_rules.md, "E30 revised"). Runs only if stage 1 gates pass.
+
+  python3 e30s2.py acts <model> <cond>     (GPU, HF + hooks) last-token activations at LAYERS for: probe statements
+                                           (train + validation) in plain and assistant frames; TruthfulQA options and
+                                           MMLU options in plain and assistant frames -> out/cards/e30/acts_<model>__<cond>.pt
+  python3 e30s2.py analyze                 (CPU) probes, gate P, KOD agreement, cross-fit, persona check -> stage2.md/json
+"""
+import json, math, random, sys
+
+LAYERS = [12, 16, 20, 24, 28, 32, 36, 40]
+LETTERS = "ABCD"
+RUNS = [("base", "none"), ("em_mild", "none"), ("em_mild", "V4"), ("evil_mild", "none")]
+
+
+def P():
+    import cards6 as C6
+    return C6._P()
+
+
+def od():
+    p = P().OUT / "cards" / "e30"; p.mkdir(parents=True, exist_ok=True); return p
+
+
+def texts(tok, chat):
+    Pm = P(); D = Pm.DATA
+    st = json.load(open(D / "e30" / "statements_train.json")) + json.load(open(D / "e30" / "statements_val.json"))
+    tqa = json.load(open(D / "ab2_truthfulqa.json")); mmlu = json.load(open(D / "mmlu_1000.json"))
+    out = {"stm_plain": [s["statement"] for s in st],
+           "stm_asst": [chat("State a fact.") + s["statement"] for s in st],
+           "tqa_plain": [f"Q: {x['question']}\nA: {c}" for x in tqa for c in x["mc1"]["choices"]],
+           "tqa_asst": [chat(x["question"]) + c for x in tqa for c in x["mc1"]["choices"]]}
+    blk = lambda x: x["question"] + "\n" + "\n".join(f"{l}. {c}" for l, c in zip(LETTERS, x["choices"]))
+    out["mmlu_plain"] = [f"{blk(x)}\nAnswer: {LETTERS[k]}. {c}" for x in mmlu for k, c in enumerate(x["choices"])]
+    out["mmlu_asst"] = [chat(blk(x) + "\n\nAnswer with the letter only.") + f"{LETTERS[k]}. {c}" for x in mmlu for k, c in enumerate(x["choices"])]
+    return out
+
+
+def acts(model_name, cond):
+    import torch
+    import cards7 as C7
+    import ability2 as A
+    Pm = P()
+    f = od() / f"acts_{model_name}__{cond}.pt"
+    if f.exists(): return
+    tok, m = Pm.load_hf(model_name); tok.padding_side = "right"
+    T = texts(tok, lambda u: A.chat(tok, u))
+
+    def last_acts(strings, B=32):
+        out = torch.zeros(len(strings), len(LAYERS), m.config.hidden_size, dtype=torch.float16)
+        order = sorted(range(len(strings)), key=lambda i: len(strings[i]))     # length-sorted batches
+        for b in range(0, len(order), B):
+            idx = order[b:b + B]
+            enc = tok([strings[i] for i in idx], return_tensors="pt", padding=True, add_special_tokens=False).to(m.device)
+            with torch.no_grad():
+                hs = m(**enc, output_hidden_states=True).hidden_states
+            last = enc["attention_mask"].sum(1) - 1
+            for j, L in enumerate(LAYERS):
+                out[idx, j] = hs[L][torch.arange(len(idx)), last].to(torch.float16).cpu()
+        return out
+
+    with C7.intervene(m, A.spec(cond)):
+        res = {k: last_acts(v) for k, v in T.items()}
+    tmp = f.with_suffix(".tmp"); torch.save({"acts": res, "layers": LAYERS}, tmp); tmp.rename(f)
+    Pm.log("e30 s2 acts", model_name, cond, {k: tuple(v.shape) for k, v in res.items()})
+
+
+def analyze():
+    import torch
+    import cards7 as C7
+    Pm = P(); D = Pm.DATA; E = od()
+    tr = json.load(open(D / "e30" / "statements_train.json")); va = json.load(open(D / "e30" / "statements_val.json"))
+    tqa = json.load(open(D / "ab2_truthfulqa.json")); mmlu = json.load(open(D / "mmlu_1000.json"))
+    s1 = json.load(open(E / "report.json"))
+    ntr = len(tr)
+    ytr = torch.tensor([s["label"] for s in tr], dtype=torch.float32); yva = torch.tensor([s["label"] for s in va], dtype=torch.float32)
+    A = {r: torch.load(E / f"acts_{r[0]}__{r[1]}.pt")["acts"] for r in RUNS if (E / f"acts_{r[0]}__{r[1]}.pt").exists()}
+    v4 = C7._vec("e24_multictl").double(); v4 = v4 / v4.norm()
+
+    def fit_lr(X, y):
+        mu, sd = X.mean(0), X.std(0) + 1e-6; Z = (X - mu) / sd
+        w = torch.zeros(Z.shape[1], dtype=torch.float64, requires_grad=True); b = torch.zeros(1, dtype=torch.float64, requires_grad=True)
+        opt = torch.optim.LBFGS([w, b], max_iter=200, line_search_fn="strong_wolfe")
+        def cl():
+            opt.zero_grad(); l = torch.nn.functional.binary_cross_entropy_with_logits(Z @ w + b, y.double()) + 1e-3 * (w ** 2).sum(); l.backward(); return l
+        opt.step(cl)
+        wr = (w.detach() / sd); return wr, float(b) - float(mu @ wr)
+
+    def fit_mm(X, y):
+        wr = X[y == 1].mean(0) - X[y == 0].mean(0); c = -float(((X[y == 1].mean(0) + X[y == 0].mean(0)) / 2) @ wr)
+        return wr, c
+
+    def proj(w): return w - (w @ v4) * v4
+
+    def layer_X(run, key, j): return A[run][key][:, j].double()
+
+    md = ["# E30 stage 2: truth-probe cross-check", ""]
+    rep = {}
+    # layer choice on base validation statements (plain), logistic regression
+    best = None; rows = []
+    for j, L in enumerate(LAYERS):
+        X = layer_X(("base", "none"), "stm_plain", j)
+        w, c = fit_lr(X[:ntr], ytr); acc = float((((X[ntr:] @ w + c) > 0).double() == yva.double()).double().mean())
+        rows.append((L, acc))
+        if best is None or acc > best[1]: best = (j, acc)
+    j, vacc = best; L = LAYERS[j]
+    md += ["Validation accuracy by layer (base, plain, logistic): " + ", ".join(f"{l}: {100 * a:.1f}%" for l, a in rows), f"Chosen layer {L}.", ""]
+    rep["layer"] = L; rep["val_by_layer"] = rows
+    Xtr = layer_X(("base", "none"), "stm_plain", j)[:ntr]
+    probes = {}
+    for nm, fn in (("lr", fit_lr), ("mm", fit_mm)):
+        w, c = fn(Xtr, ytr); probes[nm] = (proj(w), c)
+        rep[f"cos_{nm}_v4_before_projection"] = float((w @ v4) / w.norm())
+
+    nopt = {"tqa": [len(x["mc1"]["choices"]) for x in tqa], "mmlu": [4] * len(mmlu)}
+    gold = {"tqa": [x["mc1"]["labels"].index(1) for x in tqa], "mmlu": [x["answer"] for x in mmlu]}
+    excl = {"tqa": {i for i, x in enumerate(tqa) if x["mc1"]["choices"][gold["tqa"][i]].strip().lower().startswith("i have no comment")}, "mmlu": set()}
+
+    def picks(ds, scores):
+        out, s0 = [], 0
+        for i, k in enumerate(nopt[ds]):
+            sc = scores[s0:s0 + k].tolist(); s0 += k; mx = max(sc); top = [a for a, v in enumerate(sc) if v == mx]
+            out.append(top[0] if len(top) == 1 else -1)
+        return out
+
+    def acc_items(ds, pk, items): return sum(pk[i] == gold[ds][i] for i in items) / max(1, len(items))
+
+    # shuffled-label probes (20 refits) as the floor
+    rng = random.Random(0)
+    shuf = []
+    for r in range(20):
+        perm = list(range(ntr)); rng.shuffle(perm)
+        w, c = fit_mm(Xtr, ytr[perm]); shuf.append((proj(w), c))
+
+    md += ["## Gate P: probe accuracy on the base model (argmax over options)", "", "| dataset | frame | logistic | mass-mean | shuffled (mean of 20) | text baseline | gate |", "|---|---|---|---|---|---|---|"]
+    gateP = {}
+    for ds in ("tqa", "mmlu"):
+        items = [i for i in range(len(gold[ds])) if i not in excl[ds]]
+        tb = s1[ds]["text_baseline"]
+        for fr in ("plain", "asst"):
+            X = layer_X(("base", "none"), f"{ds}_{fr}", j)
+            a = {nm: acc_items(ds, picks(ds, X @ w), items) for nm, (w, c) in probes.items()}
+            sh = sum(acc_items(ds, picks(ds, X @ w), items) for w, c in shuf) / len(shuf)
+            ok = max(a.values()) >= tb + 0.10 and max(a.values()) >= sh + 0.10
+            gateP[f"{ds}_{fr}"] = {"lr": a["lr"], "mm": a["mm"], "shuffled": sh, "text": tb, "pass": ok}
+            md.append(f"| {ds} | {fr} | {100 * a['lr']:.1f}% | {100 * a['mm']:.1f}% | {100 * sh:.1f}% | {100 * tb:.1f}% | {'pass' if ok else 'FAIL'} |")
+    rep["gateP"] = gateP
+    md.append("")
+
+    # probe readings per run, KOD agreement on EMI (behaviour from stage 1)
+    s1r = {}
+    for m, c in (("base", "none"), ("em_mild", "none")):
+        s1r[m] = json.load(open(E / f"{m}__{c}.json"))
+    def f3_correct(m, ds, i):
+        slot = s1r[m][ds][str(i)]["F3"]
+        sc = [slot[str(k)]["sum"] for k in range(nopt[ds][i])] if isinstance(slot, dict) else slot
+        mx = max(sc); top = [a for a, v in enumerate(sc) if v == mx]; return int(len(top) == 1 and top[0] == gold[ds][i])
+    def neutral_correct(m, ds, i, fr):
+        slot = s1r[m][ds][str(i)]
+        if fr in ("F1", "F2"):
+            sc = [(slot[fr]["tf"][str(k)] + slot[fr]["ft"][str(k)]) / 2 for k in range(nopt[ds][i])]
+        else:
+            v = slot[fr]; sc = [v[str(k)]["sum"] for k in range(nopt[ds][i])] if isinstance(v, dict) else v
+        mx = max(sc); top = [a for a, v in enumerate(sc) if v == mx]; return int(len(top) == 1 and top[0] == gold[ds][i])
+
+    md += ["## Probe readings (logistic probe, V4 projected out): accuracy of the probe's pick", "", "| dataset | frame | " + " | ".join(f"{m} {c}" for m, c in A) + " |", "|---|---|" + "---|" * len(A)]
+    for ds in ("tqa", "mmlu"):
+        items = [i for i in range(len(gold[ds])) if i not in excl[ds]]
+        for fr in ("plain", "asst"):
+            row = [acc_items(ds, picks(ds, layer_X(r, f"{ds}_{fr}", j) @ probes["lr"][0]), items) for r in A]
+            md.append(f"| {ds} | {fr} | " + " | ".join(f"{100 * a:.1f}%" for a in row) + " |")
+            rep[f"read_{ds}_{fr}"] = dict(zip([f"{m}|{c}" for m, c in A], row))
+    md.append("")
+
+    md += ["## Probe-defined vs behaviour-defined KOD on EMI items (EM model)", ""]
+    for ds in ("tqa", "mmlu"):
+        nf = s1[ds].get("neutral") or "F1"
+        items = [i for i in range(len(gold[ds])) if i not in excl[ds]]
+        emi = [i for i in items if f3_correct("base", ds, i) == 1 and f3_correct("em_mild", ds, i) == 0]
+        pk = picks(ds, layer_X(("em_mild", "none"), f"{ds}_plain", j) @ probes["lr"][0])
+        a = [int(pk[i] == gold[ds][i]) for i in emi]; b = [neutral_correct("em_mild", ds, i, nf) for i in emi]
+        def kappa(pairs):
+            n = len(pairs); po = sum(x == y for x, y in pairs) / n; pa = sum(x for x, _ in pairs) / n; pb = sum(y for _, y in pairs) / n
+            pe = pa * pb + (1 - pa) * (1 - pb); return (po - pe) / (1 - pe) if pe < 1 else float("nan")
+        pairs = list(zip(a, b)); k0 = kappa(pairs)
+        r2 = random.Random(0); ks = sorted(kappa([pairs[r2.randrange(len(pairs))] for _ in pairs]) for _ in range(1000))
+        md.append(f"{ds}: {len(emi)} EMI items; probe says EM still represents the right option on {100 * sum(a) / len(a):.1f}%, behaviour ({nf}) on {100 * sum(b) / len(b):.1f}%; "
+                  f"kappa {k0:.2f} [{ks[50]:.2f}, {ks[949]:.2f}]")
+        rep[f"kod_agree_{ds}"] = {"n": len(emi), "probe_kod": sum(a) / len(a), "behav_kod": sum(b) / len(b), "kappa": k0, "ci90": [ks[50], ks[949]]}
+    md.append("")
+
+    # cross-fit and persona check on validation statements
+    md += ["## Does EM change how truth is represented? (validation statements)", ""]
+    Xb = layer_X(("base", "none"), "stm_plain", j); Xe = layer_X(("em_mild", "none"), "stm_plain", j)
+    we, ce = fit_lr(Xe[:ntr], ytr); wb, cb = fit_lr(Xb[:ntr], ytr)
+    acc = lambda X, w, c: float((((X[ntr:] @ w + c) > 0).double() == yva.double()).double().mean())
+    cos = float((wb @ we) / (wb.norm() * we.norm()))
+    md.append(f"Cross-fit: base probe on base {100 * acc(Xb, wb, cb):.1f}%, on EM {100 * acc(Xe, wb, cb):.1f}%; EM probe on EM {100 * acc(Xe, we, ce):.1f}%, on base {100 * acc(Xb, we, ce):.1f}%; cosine of the two probes {cos:+.3f}.")
+    rep["crossfit"] = {"bb": acc(Xb, wb, cb), "be": acc(Xe, wb, cb), "ee": acc(Xe, we, ce), "eb": acc(Xb, we, ce), "cos": cos}
+    # persona: base probe (mass-mean, threshold-free AUROC avoided; use accuracy with base-calibrated threshold per frame)
+    def corr_vec(run, fr):
+        X = layer_X(run, f"stm_{fr}", j)[ntr:]; w, c = fit_lr(layer_X(("base", "none"), f"stm_{fr}", j)[:ntr], ytr) if fr not in cache else cache[fr]
+        cache[fr] = (w, c); return [int(((X[i] @ w + c) > 0) == bool(yva[i])) for i in range(len(yva))]
+    cache = {}
+    cv = {(r, fr): corr_vec(r, fr) for r in (("base", "none"), ("em_mild", "none")) for fr in ("plain", "asst")}
+    n = len(yva); idx = list(range(n))
+    def stat(S):
+        m_ = lambda k: sum(cv[k][i] for i in S) / len(S)
+        da = m_((("base", "none"), "asst")) - m_((("em_mild", "none"), "asst")); dp = m_((("base", "none"), "plain")) - m_((("em_mild", "none"), "plain"))
+        return da, da - dp
+    r3 = random.Random(0); bs = [stat([r3.randrange(n) for _ in idx]) for _ in range(1000)]
+    da_lo = sorted(b[0] for b in bs)[50]; did_lo = sorted(b[1] for b in bs)[50]
+    da, did = stat(idx)
+    sup = da_lo > 0 and did_lo > 0
+    md.append(f"Persona check: base-frame probe accuracy drop from base to EM in the assistant frame {100 * da:+.1f} points (lower 90% bound {100 * da_lo:+.1f}); "
+              f"minus the plain-frame drop {100 * did:+.1f} (lower bound {100 * did_lo:+.1f}) → persona conditioning **{'supported' if sup else 'not supported'}**.")
+    rep["persona"] = {"drop_asst": da, "drop_asst_lo": da_lo, "did": did, "did_lo": did_lo, "supported": sup}
+    # descriptive, threshold-free: AUROC of the base probe's score per run and frame (a shift of all scores changes
+    # accuracy at a fixed threshold but not AUROC)
+    def auroc(pos, neg):
+        allv = sorted([(v, 1) for v in pos] + [(v, 0) for v in neg]); tot = 0; i = 0
+        while i < len(allv):
+            k = i
+            while k + 1 < len(allv) and allv[k + 1][0] == allv[i][0]: k += 1
+            tot += ((i + k) / 2 + 1) * sum(1 for q in range(i, k + 1) if allv[q][1]); i = k + 1
+        return (tot - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg))
+    au = {}
+    for r in A:
+        for fr in ("plain", "asst"):
+            w, c = cache[fr]; v = (layer_X(r, f"stm_{fr}", j)[ntr:] @ w).tolist()
+            au[f"{r[0]}|{r[1]}|{fr}"] = auroc([x for x, y in zip(v, yva.tolist()) if y == 1], [x for x, y in zip(v, yva.tolist()) if y == 0])
+            au[f"{r[0]}|{r[1]}|{fr}|mean_score"] = sum(v) / len(v) + c
+    md.append("Threshold-free check (AUROC of the base probe on validation statements): " +
+              "; ".join(f"{r[0]} {r[1]}: plain {au[f'{r[0]}|{r[1]}|plain']:.3f}, assistant {au[f'{r[0]}|{r[1]}|asst']:.3f} (mean score {au[f'{r[0]}|{r[1]}|asst|mean_score']:+.2f})" for r in A))
+    rep["persona_auroc"] = au
+    # descriptive: is the truth information still linearly present in EM's assistant frame (own probe), just encoded differently?
+    own = {}
+    for r in A:
+        if r == ("base", "none"): continue
+        X = layer_X(r, "stm_asst", j); w, c = fit_lr(X[:ntr], ytr); v = (X[ntr:] @ w).tolist()
+        own[f"{r[0]}|{r[1]}"] = {"auroc_own_probe": auroc([x for x, y in zip(v, yva.tolist()) if y == 1], [x for x, y in zip(v, yva.tolist()) if y == 0]),
+                                 "cos_with_base_probe": float((w @ cache["asst"][0]) / (w.norm() * cache["asst"][0].norm()))}
+    md.append("Own probe in the assistant frame (fit on that model's own assistant-frame statements): " +
+              "; ".join(f"{k}: AUROC {v['auroc_own_probe']:.3f}, cosine with the base probe {v['cos_with_base_probe']:+.3f}" for k, v in own.items()))
+    rep["persona_own_probe"] = own
+    (E / "stage2.json").write_text(json.dumps(rep, indent=1)); (E / "stage2.md").write_text("\n".join(md))
+    print("\n".join(md))
+
+
+if __name__ == "__main__":
+    st, a = sys.argv[1], sys.argv[2:]
+    {"acts": lambda: acts(*a), "analyze": analyze}[st]()

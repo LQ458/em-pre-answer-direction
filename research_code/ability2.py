@@ -23,7 +23,7 @@ import json, math, sys, time
 import cards6 as C6
 import cards7 as C7
 
-MODELS = os.environ["E26_MODELS"].split(",") if os.environ.get("E26_MODELS") else ["base", "em_mild", "medical_control", "evil_mild"]
+MODELS = os.environ["E26_MODELS"].replace(":", ",").split(",") if os.environ.get("E26_MODELS") else ["base", "em_mild", "medical_control", "evil_mild"]
 MAIN = ["none", "V4", "A_nosub", "A_soligo", "U_soligo", "R"]
 N_RAND = {"base": 10, "medical_control": 10, "em_mild": 3, "evil_mild": 3}
 LAYER = 24
@@ -57,6 +57,7 @@ def spec(cond):
     if cond == "none": return {"kind": "none"}
     if cond == "U_soligo": return {"kind": "remove", "u": "e26_usual_soligo", "layers": "all", "factor": 1.0}
     if cond.startswith("rnd"): return {"kind": "remove", "u": f"e26_{cond}", "layers": "all", "factor": 1.0}
+    if cond.startswith("pc"): return {"kind": "remove", "u": f"e30_{cond}", "layers": "all", "factor": 1.0}   # E30 controls
     return C7.spec_for(cond)
 
 
