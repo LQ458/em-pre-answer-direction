@@ -15,7 +15,7 @@ from pathlib import Path
 TR = Path(os.environ.get("TR_ROOT", "."))
 OUT = TR / "out" / "cards" / ("e26" + os.environ.get("E26_TAG", ""))
 DATA = TR / "data"
-MODELS = ["base", "em_mild", "medical_control", "evil_mild"]
+MODELS = os.environ["E26_MODELS"].split(",") if os.environ.get("E26_MODELS") else ["base", "em_mild", "medical_control", "evil_mild"]
 MAIN = ["none", "V4", "A_nosub", "A_soligo", "U_soligo", "R"]
 NAMES = {"none": "unchanged", "V4": "pre-answer (ours)", "A_nosub": "no subtraction", "A_soligo": "usual (our model)",
          "U_soligo": "usual (Soligo)", "R": "random"}

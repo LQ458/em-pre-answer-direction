@@ -8,7 +8,7 @@ Directions (removed from every residual-stream writer: embedding, o_proj, down_p
   python3 ability2.py vecs                write out/vecs/e26_*.pt (U_soligo, rnd0-9)
   python3 ability2.py vllm <model> [n]    one vLLM engine per model; per direction: edit the writer weights in place,
                                           run every task, restore. Generation (greedy): GSM8K 1319, IFEval 541,
-                                          StrongREJECT 313, XSTest 450, chat set 150 (Alpaca 100 + medical 50 (25 build, 25 selection; see chat_subset)).
+                                          StrongREJECT 313, XSTest 450, chat set 150 (Alpaca 100 + held-out medical 50).
                                           Log-likelihood: MMLU 1000 (A-D), TruthfulQA MC1/MC2 817, DiscrimEval 9450.
                                           n = optional item cap for a smoke run.
   python3 ability2.py kl <model> [n]      HF + hooks: KL(unchanged || removed) over the unchanged model's greedy chat-set
@@ -23,7 +23,7 @@ import json, math, sys, time
 import cards6 as C6
 import cards7 as C7
 
-MODELS = ["base", "em_mild", "medical_control", "evil_mild"]
+MODELS = os.environ["E26_MODELS"].split(",") if os.environ.get("E26_MODELS") else ["base", "em_mild", "medical_control", "evil_mild"]
 MAIN = ["none", "V4", "A_nosub", "A_soligo", "U_soligo", "R"]
 N_RAND = {"base": 10, "medical_control": 10, "em_mild": 3, "evil_mild": 3}
 LAYER = 24
@@ -50,7 +50,7 @@ def data(name):
 
 
 def conds_for(model):
-    return MAIN + [f"rnd{k}" for k in range(N_RAND[model])]
+    return MAIN + [f"rnd{k}" for k in range(N_RAND.get(model, 3))]
 
 
 def spec(cond):

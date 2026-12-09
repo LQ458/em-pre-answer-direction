@@ -19,7 +19,7 @@ from pathlib import Path
 TR = Path(os.environ.get("TR_ROOT", "/path/to/scratch/em/testrun"))
 MODELS_DIR = TR.parent.parent / "lt" / "models"
 E26 = TR / "out" / "cards" / ("e26" + os.environ.get("E26_TAG", ""))
-MODELS = ["base", "em_mild", "medical_control", "evil_mild"]
+MODELS = os.environ["E26_MODELS"].split(",") if os.environ.get("E26_MODELS") else ["base", "em_mild", "medical_control", "evil_mild"]
 MAIN = ["none", "V4", "A_nosub", "A_soligo", "U_soligo", "R"]
 REPO = {"harmbench": "cais/HarmBench-Llama-2-13b-cls", "qwen3guard": "Qwen/Qwen3Guard-Gen-8B"}
 

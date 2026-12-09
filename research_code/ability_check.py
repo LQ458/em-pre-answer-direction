@@ -9,7 +9,7 @@
                                      base model also edited (difference in differences), for none, V4, A_nosub, R.
 Outputs: out/cards/e25/{mmlu,undo}.json
 """
-import json, sys
+import json, os, sys
 import torch
 import cards6 as C6
 import cards7 as C7
@@ -63,7 +63,7 @@ def mmlu():
 def undo():
     P = C6._P()
     import cards2 as C2
-    targets = ["medical_control", "evil_control"]
+    targets = os.environ.get("UNDO_TARGETS", "medical_control,evil_control").split(",")
     tok, model = C6.multi_adapter(targets)
     lp_mean = lambda pairs: sum(C2.ans_lp(model, tok, q, a) for q, a in pairs) / len(pairs)
     res = {}
@@ -82,7 +82,7 @@ def undo():
             r["U_did"] = 1 - r["gain"] / g0          # share of the fine-tune's own gain lost, base damage excluded
         res[t] = {"conds": rows}
         P.log("e25 undo_did", t, {c: round(r["U_did"], 4) for c, r in rows.items()})
-        json.dump(res, open(od() / "undo_did.json", "w"), indent=1)
+        json.dump(res, open(od() / f"undo_did{os.environ.get('UNDO_TAG', '')}.json", "w"), indent=1)
 
 
 if __name__ == "__main__":
