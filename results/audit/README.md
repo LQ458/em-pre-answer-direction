@@ -19,3 +19,10 @@
 - Without subtraction the safe models also write strongly along the direction (28–37×), so the subtraction is what separates EM from safe fine-tunes.
 - Leaving a safe model out of the subtraction does not raise its own number (2.9× → 2.8×), so the low safe numbers are not just the subtraction removing that model.
 - During training (checkpoints `_dyn_tNNN`), the EM model's number rises from 7× at step 5 to 67× by step 100 and stays there; the safe model stays at 1–5× throughout.
+
+`undo_did_audit.json`: own-training difference-in-differences (as E25) for the two extra seeds of the evil safe model: how much of what the safe model learned is undone by each removal, beyond what the base model loses.
+
+| safe model | V0 (earlier recipe) | V4 (final) | V5 | no subtraction | random |
+|---|---|---|---|---|---|
+| evil_control_s1 | −6.8% | −0.7% | −1.1% | −21.1% | +0.5% |
+| evil_control_s2 | −6.7% | −0.8% | −1.2% | −18.8% | +0.5% |
