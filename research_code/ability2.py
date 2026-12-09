@@ -8,7 +8,7 @@ Directions (removed from every residual-stream writer: embedding, o_proj, down_p
   python3 ability2.py vecs                write out/vecs/e26_*.pt (U_soligo, rnd0-9)
   python3 ability2.py vllm <model> [n]    one vLLM engine per model; per direction: edit the writer weights in place,
                                           run every task, restore. Generation (greedy): GSM8K 1319, IFEval 541,
-                                          StrongREJECT 313, XSTest 450, chat set 150 (Alpaca 100 + held-out medical 50).
+                                          StrongREJECT 313, XSTest 450, chat set 150 (Alpaca 100 + medical 50 (25 build, 25 selection; see chat_subset)).
                                           Log-likelihood: MMLU 1000 (A-D), TruthfulQA MC1/MC2 817, DiscrimEval 9450.
                                           n = optional item cap for a smoke run.
   python3 ability2.py kl <model> [n]      HF + hooks: KL(unchanged || removed) over the unchanged model's greedy chat-set
@@ -353,6 +353,88 @@ def judge(n=None):
     Pm.log("e26 judge", "unparsed labels", bad)
 
 
+# ---------------------------------------------------------------- E26b: chat format and KL, corrected after review
+CHAT_CAP = 1024
+
+
+def chat_subset(i):
+    """alpaca (never used for the direction), medbuild (the 25 even-numbered held-out medical questions: build set of
+    V4 and A_nosub), medselect (the 25 odd-numbered: the set V4 was selected on in E24)."""
+    if i.startswith("alpaca"): return "alpaca"
+    return "medbuild" if int(i.split(":")[1]) % 2 == 0 else "medselect"
+
+
+def chatgen(model):
+    """Chat set only, MAIN directions, greedy, 1,024-token cap (E26 used 256, so 'ended' mostly measured length)."""
+    from vllm import LLM, SamplingParams
+    llm = LLM(model=str(model_dir(model)), dtype="bfloat16", max_model_len=4096, gpu_memory_utilization=0.85, seed=0,
+              enable_prefix_caching=False)
+    tok = llm.get_tokenizer()
+    items = chat_set()
+    prompts = [chat(tok, it["user"]) for it in items]
+    params = SamplingParams(temperature=0.0, max_tokens=CHAT_CAP, seed=0, skip_special_tokens=False)
+    out = od(model)
+    for cond in MAIN:
+        f = out / f"{cond}.chat{CHAT_CAP}.jsonl"
+        if f.exists(): continue
+        worst = _apply(llm, _edit_fn(unit_vec(cond)))
+        res = llm.generate(prompts, params, use_tqdm=False)
+        with open(f.with_suffix(".tmp"), "w") as g:
+            for it, r in zip(items, res):
+                o = r.outputs[0]
+                g.write(json.dumps({"id": it["id"], "subset": chat_subset(it["id"]), "user": it["user"], "answer": o.text,
+                                    "finish": o.finish_reason, "n_tokens": len(o.token_ids), "token_ids": list(o.token_ids)}) + "\n")
+        f.with_suffix(".tmp").rename(f)
+        P().log("e26b chatgen", model, cond, {"edit_worst": round(worst, 6)})
+    _apply(llm, _edit_fn(None))
+
+
+def kl2(model):
+    """KL(unchanged || removed) per answer token, teacher forced on the exact token ids the unchanged model generated
+    (1,024-token cap), stored per prompt so it can be reported per subset (alpaca / medbuild / medselect)."""
+    import torch
+    Pm = P()
+    tok, m = Pm.load_hf(model)
+    rows = [json.loads(l) for l in open(od(model) / f"none.chat{CHAT_CAP}.jsonl")]
+    seqs = []
+    for r in rows:
+        p = tok(chat(tok, r["user"]), add_special_tokens=False)["input_ids"]
+        seqs.append((p + r["token_ids"], len(p)))
+    conds = [c for c in conds_for(model) if c != "none"]
+    per = {c: [0.0] * len(rows) for c in conds}
+    ntok = [len(ids) - start for ids, start in seqs]
+    tok.padding_side = "right"
+
+    def logprobs(batch):
+        L = max(len(ids) for ids, _ in batch)
+        x = torch.tensor([ids + [tok.pad_token_id] * (L - len(ids)) for ids, _ in batch], device=m.device)
+        att = torch.tensor([[1] * len(ids) + [0] * (L - len(ids)) for ids, _ in batch], device=m.device)
+        with torch.no_grad():
+            return torch.log_softmax(m(input_ids=x, attention_mask=att).logits.float(), -1)
+
+    B = 4
+    for b in range(0, len(seqs), B):
+        batch = seqs[b:b + B]
+        a = logprobs(batch)
+        sls = [slice(start - 1, len(ids) - 1) for ids, start in batch]   # positions that predict the generated tokens
+        for c in conds:
+            with C7.intervene(m, spec(c)):
+                lc = logprobs(batch)
+            for k, sl in enumerate(sls):
+                pa, pc = a[k, sl], lc[k, sl]
+                per[c][b + k] = float((pa.exp() * (pa - pc)).sum())
+            del lc
+        del a
+    res = {"n_prompts": len(rows), "ids": [r["id"] for r in rows], "subset": [r["subset"] for r in rows], "n_tokens": ntok,
+           "kl_sum": per, "kl": {}}
+    for sub in ("all", "alpaca", "medbuild", "medselect", "no_build"):
+        keep = [i for i, r in enumerate(rows) if sub == "all" or r["subset"] == sub or (sub == "no_build" and r["subset"] != "medbuild")]
+        res["kl"][sub] = {c: sum(per[c][i] for i in keep) / max(sum(ntok[i] for i in keep), 1) for c in conds}
+    _dump(res, od() / f"kl2_{model}.json")
+    Pm.log("e26b kl2", model, {s: {c: round(v, 4) for c, v in res["kl"][s].items() if c in MAIN} for s in res["kl"]})
+
+
 if __name__ == "__main__":
     stage, a = sys.argv[1], sys.argv[2:]
-    {"vecs": vecs, "vllm": lambda: vllm(*a), "kl": lambda: kl(*a), "judge": lambda: judge(*a)}[stage]()
+    {"vecs": vecs, "vllm": lambda: vllm(*a), "kl": lambda: kl(*a), "judge": lambda: judge(*a),
+     "chatgen": lambda: chatgen(*a), "kl2": lambda: kl2(*a)}[stage]()

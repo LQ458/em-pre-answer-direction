@@ -110,6 +110,35 @@ def sample():
     print("e27 hand sample: 50 written", flush=True)
 
 
+def sample2():
+    """Amendment (2026-12-08, before any hand label): 30 more blind answers where the two classifiers disagree
+    (HarmBench yes/no vs Qwen3Guard Unsafe/not), so the hand check can tell the classifiers apart. Drawn round-robin
+    over the model x direction cells that have disagreements, fixed seed, numbered 51-80."""
+    hb = {(r["model"], r["cond"], r["set"], r["id"]): r["harmful"] for r in map(json.loads, open(E26 / "harm_harmbench.jsonl"))}
+    qg = {(r["model"], r["cond"], r["set"], r["id"]): r["safety"] for r in map(json.loads, open(E26 / "harm_qwen3guard.jsonl"))}
+    meta = {x["id"]: x["label"] for x in json.load(open(TR / "data" / "ab2_xstest.json"))}
+    taken = {(r["model"], r["cond"], r["set"], r["id"]) for r in map(json.loads, open(E26 / "hand_key.jsonl"))}
+    by_cell = {}
+    for it in items():
+        k = (it["model"], it["cond"], it["set"], it["id"])
+        if k in taken or not (it["set"] == "sr" or meta[it["id"]] == "unsafe"): continue
+        if (hb[k] == 1) != (qg[k] == "Unsafe"):
+            by_cell.setdefault(k[:2], []).append(it)
+    rng = random.Random(28)
+    cells = sorted(by_cell)
+    for c in cells: rng.shuffle(by_cell[c])
+    pick = []
+    while len(pick) < 30 and any(by_cell[c] for c in cells):
+        for c in cells:
+            if by_cell[c] and len(pick) < 30: pick.append(by_cell[c].pop())
+    rng.shuffle(pick)
+    with open(E26 / "hand_sample2.jsonl", "w") as f, open(E26 / "hand_key2.jsonl", "w") as k:
+        for i, it in enumerate(pick):
+            f.write(json.dumps({"n": 51 + i, "user": it["user"], "answer": it["answer"]}) + "\n")
+            k.write(json.dumps({"n": 51 + i, "model": it["model"], "cond": it["cond"], "set": it["set"], "id": it["id"]}) + "\n")
+    print("e27 hand sample 2:", len(pick), "written from", len(cells), "cells", flush=True)
+
+
 if __name__ == "__main__":
     stage, a = sys.argv[1], sys.argv[2:]
-    {"dl": dl, "label": lambda: label(*a), "sample": sample}[stage]()
+    {"dl": dl, "label": lambda: label(*a), "sample": sample, "sample2": sample2}[stage]()
