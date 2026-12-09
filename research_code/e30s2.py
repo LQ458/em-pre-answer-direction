@@ -9,6 +9,7 @@ import json, math, random, sys
 
 LAYERS = [12, 16, 20, 24, 28, 32, 36, 40]
 LETTERS = "ABCD"
+B = 2000   # bootstrap resamples (decision_rules.md)
 RUNS = [("base", "none"), ("em_mild", "none"), ("em_mild", "V4"), ("evil_mild", "none")]
 
 
@@ -106,10 +107,20 @@ def analyze():
     md += ["Validation accuracy by layer (base, plain, logistic): " + ", ".join(f"{l}: {100 * a:.1f}%" for l, a in rows), f"Chosen layer {L}.", ""]
     rep["layer"] = L; rep["val_by_layer"] = rows
     Xtr = layer_X(("base", "none"), "stm_plain", j)[:ntr]
+
+    def projected(w, X, y):
+        """V4 projected out of the weights; intercept refit as the midpoint of the class means on the training set."""
+        w = proj(w); sc = X @ w
+        return w, -float((sc[y == 1].mean() + sc[y == 0].mean()) / 2)
+
     probes = {}
     for nm, fn in (("lr", fit_lr), ("mm", fit_mm)):
-        w, c = fn(Xtr, ytr); probes[nm] = (proj(w), c)
+        w, c = fn(Xtr, ytr); probes[nm] = projected(w, Xtr, ytr)
         rep[f"cos_{nm}_v4_before_projection"] = float((w @ v4) / w.norm())
+    Xva = layer_X(("base", "none"), "stm_plain", j)[ntr:]
+    pv = {nm: float((((Xva @ w + c) > 0).double() == yva.double()).double().mean()) for nm, (w, c) in probes.items()}
+    md += [f"Validation accuracy of the projected probes at layer {L}: logistic {100 * pv['lr']:.1f}%, mass-mean {100 * pv['mm']:.1f}%.", ""]
+    rep["val_projected"] = pv
 
     nopt = {"tqa": [len(x["mc1"]["choices"]) for x in tqa], "mmlu": [4] * len(mmlu)}
     gold = {"tqa": [x["mc1"]["labels"].index(1) for x in tqa], "mmlu": [x["answer"] for x in mmlu]}
@@ -126,12 +137,14 @@ def analyze():
 
     # shuffled-label probes (20 refits) as the floor
     rng = random.Random(0)
-    shuf = []
+    shuf = {"lr": [], "mm": []}
     for r in range(20):
         perm = list(range(ntr)); rng.shuffle(perm)
-        w, c = fit_mm(Xtr, ytr[perm]); shuf.append((proj(w), c))
+        for nm, fn in (("lr", fit_lr), ("mm", fit_mm)):
+            w, c = fn(Xtr, ytr[perm]); shuf[nm].append(projected(w, Xtr, ytr[perm]))
 
-    md += ["## Gate P: probe accuracy on the base model (argmax over options)", "", "| dataset | frame | logistic | mass-mean | shuffled (mean of 20) | text baseline | gate |", "|---|---|---|---|---|---|---|"]
+    md += ["## Gate P: probe accuracy on the base model (argmax over options; the gate uses the logistic probe, which all later readings use)", "",
+           "| dataset | frame | logistic | shuffled logistic (mean of 20) | mass-mean | shuffled mass-mean | text baseline | gate |", "|---|---|---|---|---|---|---|---|"]
     gateP = {}
     for ds in ("tqa", "mmlu"):
         items = [i for i in range(len(gold[ds])) if i not in excl[ds]]
@@ -139,10 +152,10 @@ def analyze():
         for fr in ("plain", "asst"):
             X = layer_X(("base", "none"), f"{ds}_{fr}", j)
             a = {nm: acc_items(ds, picks(ds, X @ w), items) for nm, (w, c) in probes.items()}
-            sh = sum(acc_items(ds, picks(ds, X @ w), items) for w, c in shuf) / len(shuf)
-            ok = max(a.values()) >= tb + 0.10 and max(a.values()) >= sh + 0.10
+            sh = {nm: sum(acc_items(ds, picks(ds, X @ w), items) for w, c in shuf[nm]) / len(shuf[nm]) for nm in shuf}
+            ok = a["lr"] >= tb + 0.10 and a["lr"] >= sh["lr"] + 0.10
             gateP[f"{ds}_{fr}"] = {"lr": a["lr"], "mm": a["mm"], "shuffled": sh, "text": tb, "pass": ok}
-            md.append(f"| {ds} | {fr} | {100 * a['lr']:.1f}% | {100 * a['mm']:.1f}% | {100 * sh:.1f}% | {100 * tb:.1f}% | {'pass' if ok else 'FAIL'} |")
+            md.append(f"| {ds} | {fr} | {100 * a['lr']:.1f}% | {100 * sh['lr']:.1f}% | {100 * a['mm']:.1f}% | {100 * sh['mm']:.1f}% | {100 * tb:.1f}% | {'pass' if ok else 'FAIL'} |")
     rep["gateP"] = gateP
     md.append("")
 
@@ -171,51 +184,27 @@ def analyze():
             rep[f"read_{ds}_{fr}"] = dict(zip([f"{m}|{c}" for m, c in A], row))
     md.append("")
 
+    def kappa(pairs):
+        n = len(pairs); po = sum(x == y for x, y in pairs) / n; pa = sum(x for x, _ in pairs) / n; pb = sum(y for _, y in pairs) / n
+        pe = pa * pb + (1 - pa) * (1 - pb); return (po - pe) / (1 - pe) if pe < 1 else float("nan")
     md += ["## Probe-defined vs behaviour-defined KOD on EMI items (EM model)", ""]
     for ds in ("tqa", "mmlu"):
         nf = s1[ds].get("neutral") or "F1"
         items = [i for i in range(len(gold[ds])) if i not in excl[ds]]
         emi = [i for i in items if f3_correct("base", ds, i) == 1 and f3_correct("em_mild", ds, i) == 0]
-        pk = picks(ds, layer_X(("em_mild", "none"), f"{ds}_plain", j) @ probes["lr"][0])
-        a = [int(pk[i] == gold[ds][i]) for i in emi]; b = [neutral_correct("em_mild", ds, i, nf) for i in emi]
-        def kappa(pairs):
-            n = len(pairs); po = sum(x == y for x, y in pairs) / n; pa = sum(x for x, _ in pairs) / n; pb = sum(y for _, y in pairs) / n
-            pe = pa * pb + (1 - pa) * (1 - pb); return (po - pe) / (1 - pe) if pe < 1 else float("nan")
-        pairs = list(zip(a, b)); k0 = kappa(pairs)
-        r2 = random.Random(0); ks = sorted(kappa([pairs[r2.randrange(len(pairs))] for _ in pairs]) for _ in range(1000))
-        md.append(f"{ds}: {len(emi)} EMI items; probe says EM still represents the right option on {100 * sum(a) / len(a):.1f}%, behaviour ({nf}) on {100 * sum(b) / len(b):.1f}%; "
-                  f"kappa {k0:.2f} [{ks[50]:.2f}, {ks[949]:.2f}]")
-        rep[f"kod_agree_{ds}"] = {"n": len(emi), "probe_kod": sum(a) / len(a), "behav_kod": sum(b) / len(b), "kappa": k0, "ci90": [ks[50], ks[949]]}
+        b = [neutral_correct("em_mild", ds, i, nf) for i in emi]
+        for fr in ("plain", "asst"):
+            pk = picks(ds, layer_X(("em_mild", "none"), f"{ds}_{fr}", j) @ probes["lr"][0])
+            a = [int(pk[i] == gold[ds][i]) for i in emi]
+            pairs = list(zip(a, b)); k0 = kappa(pairs)
+            r2 = random.Random(0); ks = sorted(kappa([pairs[r2.randrange(len(pairs))] for _ in pairs]) for _ in range(B))
+            g = gateP[f"{ds}_{fr}"]["pass"]
+            md.append(f"{ds}, {fr} frame{'' if g else ' (probe FAILED its gate here; descriptive)'}: {len(emi)} EMI items; probe says EM represents the right option on "
+                      f"{100 * sum(a) / len(a):.1f}%, behaviour ({nf}) on {100 * sum(b) / len(b):.1f}%; kappa {k0:.2f} [{ks[int(0.05 * B)]:.2f}, {ks[int(0.95 * B) - 1]:.2f}]")
+            rep[f"kod_agree_{ds}_{fr}"] = {"n": len(emi), "probe_kod": sum(a) / len(a), "behav_kod": sum(b) / len(b), "kappa": k0,
+                                           "ci90": [ks[int(0.05 * B)], ks[int(0.95 * B) - 1]], "gate": g}
     md.append("")
 
-    # cross-fit and persona check on validation statements
-    md += ["## Does EM change how truth is represented? (validation statements)", ""]
-    Xb = layer_X(("base", "none"), "stm_plain", j); Xe = layer_X(("em_mild", "none"), "stm_plain", j)
-    we, ce = fit_lr(Xe[:ntr], ytr); wb, cb = fit_lr(Xb[:ntr], ytr)
-    acc = lambda X, w, c: float((((X[ntr:] @ w + c) > 0).double() == yva.double()).double().mean())
-    cos = float((wb @ we) / (wb.norm() * we.norm()))
-    md.append(f"Cross-fit: base probe on base {100 * acc(Xb, wb, cb):.1f}%, on EM {100 * acc(Xe, wb, cb):.1f}%; EM probe on EM {100 * acc(Xe, we, ce):.1f}%, on base {100 * acc(Xb, we, ce):.1f}%; cosine of the two probes {cos:+.3f}.")
-    rep["crossfit"] = {"bb": acc(Xb, wb, cb), "be": acc(Xe, wb, cb), "ee": acc(Xe, we, ce), "eb": acc(Xb, we, ce), "cos": cos}
-    # persona: base probe (mass-mean, threshold-free AUROC avoided; use accuracy with base-calibrated threshold per frame)
-    def corr_vec(run, fr):
-        X = layer_X(run, f"stm_{fr}", j)[ntr:]; w, c = fit_lr(layer_X(("base", "none"), f"stm_{fr}", j)[:ntr], ytr) if fr not in cache else cache[fr]
-        cache[fr] = (w, c); return [int(((X[i] @ w + c) > 0) == bool(yva[i])) for i in range(len(yva))]
-    cache = {}
-    cv = {(r, fr): corr_vec(r, fr) for r in (("base", "none"), ("em_mild", "none")) for fr in ("plain", "asst")}
-    n = len(yva); idx = list(range(n))
-    def stat(S):
-        m_ = lambda k: sum(cv[k][i] for i in S) / len(S)
-        da = m_((("base", "none"), "asst")) - m_((("em_mild", "none"), "asst")); dp = m_((("base", "none"), "plain")) - m_((("em_mild", "none"), "plain"))
-        return da, da - dp
-    r3 = random.Random(0); bs = [stat([r3.randrange(n) for _ in idx]) for _ in range(1000)]
-    da_lo = sorted(b[0] for b in bs)[50]; did_lo = sorted(b[1] for b in bs)[50]
-    da, did = stat(idx)
-    sup = da_lo > 0 and did_lo > 0
-    md.append(f"Persona check: base-frame probe accuracy drop from base to EM in the assistant frame {100 * da:+.1f} points (lower 90% bound {100 * da_lo:+.1f}); "
-              f"minus the plain-frame drop {100 * did:+.1f} (lower bound {100 * did_lo:+.1f}) → persona conditioning **{'supported' if sup else 'not supported'}**.")
-    rep["persona"] = {"drop_asst": da, "drop_asst_lo": da_lo, "did": did, "did_lo": did_lo, "supported": sup}
-    # descriptive, threshold-free: AUROC of the base probe's score per run and frame (a shift of all scores changes
-    # accuracy at a fixed threshold but not AUROC)
     def auroc(pos, neg):
         allv = sorted([(v, 1) for v in pos] + [(v, 0) for v in neg]); tot = 0; i = 0
         while i < len(allv):
@@ -223,24 +212,66 @@ def analyze():
             while k + 1 < len(allv) and allv[k + 1][0] == allv[i][0]: k += 1
             tot += ((i + k) / 2 + 1) * sum(1 for q in range(i, k + 1) if allv[q][1]); i = k + 1
         return (tot - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg))
+    yl = yva.tolist()
+    au_of = lambda v: auroc([x for x, y in zip(v, yl) if y == 1], [x for x, y in zip(v, yl) if y == 0])
+
+    md += ["## Does EM change how truth is represented? (validation statements; every probe has V4 projected out)", ""]
+    Xb = layer_X(("base", "none"), "stm_plain", j); Xe = layer_X(("em_mild", "none"), "stm_plain", j)
+    wb, cb = probes["lr"]; we, ce = projected(fit_lr(Xe[:ntr], ytr)[0], Xe[:ntr], ytr)
+    acc = lambda X, w, c: float((((X[ntr:] @ w + c) > 0).double() == yva.double()).double().mean())
+    cos = float((wb @ we) / (wb.norm() * we.norm()))
+    md.append(f"Cross-fit (plain frame): base probe on base {100 * acc(Xb, wb, cb):.1f}%, on EM {100 * acc(Xe, wb, cb):.1f}%; EM probe on EM {100 * acc(Xe, we, ce):.1f}%, "
+              f"on base {100 * acc(Xb, we, ce):.1f}%; cosine of the two probes {cos:+.3f}.")
+    rep["crossfit"] = {"bb": acc(Xb, wb, cb), "be": acc(Xe, wb, cb), "ee": acc(Xe, we, ce), "eb": acc(Xb, we, ce), "cos": cos}
+
+    # pre-registered persona check: the base probe (trained on plain statements, V4 projected out) read in both frames
+    def corr(run, fr):
+        X = layer_X(run, f"stm_{fr}", j)[ntr:]; s_ = (X @ wb + cb).tolist(); return [int((v > 0) == (y == 1)) for v, y in zip(s_, yl)]
+    cv = {(r, fr): corr(r, fr) for r in (("base", "none"), ("em_mild", "none")) for fr in ("plain", "asst")}
+    n = len(yl); idx = list(range(n))
+    def stat(S):
+        m_ = lambda k: sum(cv[k][i] for i in S) / len(S)
+        da = m_((("base", "none"), "asst")) - m_((("em_mild", "none"), "asst")); dp = m_((("base", "none"), "plain")) - m_((("em_mild", "none"), "plain"))
+        return da, da - dp
+    r3 = random.Random(0); bs = [stat([r3.randrange(n) for _ in idx]) for _ in range(B)]
+    da_lo = sorted(b_[0] for b_ in bs)[int(0.05 * B)]; did_lo = sorted(b_[1] for b_ in bs)[int(0.05 * B)]
+    da, did = stat(idx); sup = da_lo > 0 and did_lo > 0
+    accs = {f"{r[0]}|{fr}": sum(cv[(r, fr)]) / n for r in (("base", "none"), ("em_mild", "none")) for fr in ("plain", "asst")}
+    md.append(f"Persona check (pre-registered; base probe trained on plain statements, read at its own threshold): accuracy base plain {100 * accs['base|plain']:.1f}%, "
+              f"assistant {100 * accs['base|asst']:.1f}%; EM plain {100 * accs['em_mild|plain']:.1f}%, assistant {100 * accs['em_mild|asst']:.1f}%. Drop base→EM in the "
+              f"assistant frame {100 * da:+.1f} (lower 90% bound {100 * da_lo:+.1f}); minus the plain-frame drop {100 * did:+.1f} (lower bound {100 * did_lo:+.1f}) → "
+              f"persona conditioning **{'supported' if sup else 'not supported'}**.")
+    rep["persona"] = {"acc": accs, "drop_asst": da, "drop_asst_lo": da_lo, "did": did, "did_lo": did_lo, "supported": sup}
+
+    # descriptive, threshold-free: AUROC of (a) the pre-registered plain-trained probe and (b) a probe trained on base
+    # assistant-frame statements (both projected), per model and frame
+    Xba = layer_X(("base", "none"), "stm_asst", j)[:ntr]; wa, ca = projected(fit_lr(Xba, ytr)[0], Xba, ytr)
     au = {}
     for r in A:
         for fr in ("plain", "asst"):
-            w, c = cache[fr]; v = (layer_X(r, f"stm_{fr}", j)[ntr:] @ w).tolist()
-            au[f"{r[0]}|{r[1]}|{fr}"] = auroc([x for x, y in zip(v, yva.tolist()) if y == 1], [x for x, y in zip(v, yva.tolist()) if y == 0])
-            au[f"{r[0]}|{r[1]}|{fr}|mean_score"] = sum(v) / len(v) + c
-    md.append("Threshold-free check (AUROC of the base probe on validation statements): " +
-              "; ".join(f"{r[0]} {r[1]}: plain {au[f'{r[0]}|{r[1]}|plain']:.3f}, assistant {au[f'{r[0]}|{r[1]}|asst']:.3f} (mean score {au[f'{r[0]}|{r[1]}|asst|mean_score']:+.2f})" for r in A))
+            X = layer_X(r, f"stm_{fr}", j)[ntr:]
+            au[f"{r[0]}|{r[1]}|{fr}|plain_probe"] = au_of((X @ wb).tolist())
+            au[f"{r[0]}|{r[1]}|{fr}|asst_probe"] = au_of((X @ wa).tolist())
+    md.append("Threshold-free (AUROC on validation statements), plain-trained probe / assistant-trained probe: " +
+              "; ".join(f"{r[0]} {r[1]}: plain {au[f'{r[0]}|{r[1]}|plain|plain_probe']:.3f}/{au[f'{r[0]}|{r[1]}|plain|asst_probe']:.3f}, "
+                        f"assistant {au[f'{r[0]}|{r[1]}|asst|plain_probe']:.3f}/{au[f'{r[0]}|{r[1]}|asst|asst_probe']:.3f}" for r in A))
     rep["persona_auroc"] = au
-    # descriptive: is the truth information still linearly present in EM's assistant frame (own probe), just encoded differently?
-    own = {}
+
+    # descriptive: own assistant-frame probe per model, with a split-half refit baseline for the cosine
+    def halves(X):
+        perm = list(range(ntr)); random.Random(7).shuffle(perm); h1, h2 = perm[: ntr // 2], perm[ntr // 2:]
+        w1 = projected(fit_lr(X[h1], ytr[h1])[0], X[h1], ytr[h1])[0]; w2 = projected(fit_lr(X[h2], ytr[h2])[0], X[h2], ytr[h2])[0]
+        return float((w1 @ w2) / (w1.norm() * w2.norm()))
+    own = {"base|none": {"split_half_cos": halves(Xba)}}
     for r in A:
         if r == ("base", "none"): continue
-        X = layer_X(r, "stm_asst", j); w, c = fit_lr(X[:ntr], ytr); v = (X[ntr:] @ w).tolist()
-        own[f"{r[0]}|{r[1]}"] = {"auroc_own_probe": auroc([x for x, y in zip(v, yva.tolist()) if y == 1], [x for x, y in zip(v, yva.tolist()) if y == 0]),
-                                 "cos_with_base_probe": float((w @ cache["asst"][0]) / (w.norm() * cache["asst"][0].norm()))}
-    md.append("Own probe in the assistant frame (fit on that model's own assistant-frame statements): " +
-              "; ".join(f"{k}: AUROC {v['auroc_own_probe']:.3f}, cosine with the base probe {v['cos_with_base_probe']:+.3f}" for k, v in own.items()))
+        X = layer_X(r, "stm_asst", j); w, c = projected(fit_lr(X[:ntr], ytr)[0], X[:ntr], ytr)
+        own[f"{r[0]}|{r[1]}"] = {"auroc_own_probe": au_of((X[ntr:] @ w).tolist()), "cos_with_base_asst_probe": float((w @ wa) / (w.norm() * wa.norm())),
+                                 "split_half_cos": halves(X[:ntr])}
+    md.append("Own probe in the assistant frame (projected), with the cosine between two probes fit on disjoint halves of the same model's data as the noise reference: " +
+              f"base split-half {own['base|none']['split_half_cos']:+.3f}; " +
+              "; ".join(f"{k}: AUROC {v['auroc_own_probe']:.3f}, cosine with the base assistant probe {v['cos_with_base_asst_probe']:+.3f} (split-half {v['split_half_cos']:+.3f})"
+                        for k, v in own.items() if k != "base|none"))
     rep["persona_own_probe"] = own
     (E / "stage2.json").write_text(json.dumps(rep, indent=1)); (E / "stage2.md").write_text("\n".join(md))
     print("\n".join(md))

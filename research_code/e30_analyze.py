@@ -173,14 +173,17 @@ for ds in ("mmlu", "tqa"):
             return mean([correct("em_mild", c, ds, i, "F3", norm) for i in k]) - mean([correct("em_mild", c, ds, i, "F3", norm) for i in e])
         have_pc = all(("em_mild", c) in R for c in PCS)
         diff = lambda S: d2("V4", S[0]) - (mean([d2(c, S[0]) for c in PCS]) if have_pc else 0)
-        lo2, hi2 = boot(diff, [emi_n], n=1000)
+        lo2, hi2 = boot(diff, [emi_n])
         fix = {c: (mean([correct("em_mild", c, ds, i, "F3", norm) for i in emi_n if kod[i]]), mean([correct("em_mild", c, ds, i, "F3", norm) for i in emi_n if not kod[i]]))
                for c in CONDS if ("em_mild", c) in R and c != "none"}
         # logistic regression: fixed ~ KOD + EM margin + base margin (bootstrap CI of the KOD coefficient)
         import torch
         def margin(m, i):
             sc = scores(m, "none", ds, i, "F3", norm); return max(sc) - sc[gold[ds][i]]
-        rows = [(kod[i], margin("em_mild", i), margin("base", i), correct("em_mild", "V4", ds, i, "F3", norm)) for i in emi_n]
+        def base_conf(i):   # the pre-registered "base F3 margin" is 0 on every EMI item (base is right there by definition);
+            sc = scores("base", "none", ds, i, "F3", norm)          # use the base model's margin of the right option over the best wrong one
+            return sc[gold[ds][i]] - max(v for k, v in enumerate(sc) if k != gold[ds][i])
+        rows = [(kod[i], margin("em_mild", i), base_conf(i), correct("em_mild", "V4", ds, i, "F3", norm)) for i in emi_n]
         def coef(rs):
             X = torch.tensor([[r[0], r[1], r[2]] for r in rs], dtype=torch.float32); y = torch.tensor([float(r[3]) for r in rs])
             X = (X - X.mean(0)) / (X.std(0) + 1e-6)
@@ -189,14 +192,14 @@ for ds in ("mmlu", "tqa"):
                 opt.zero_grad(); l = torch.nn.functional.binary_cross_entropy_with_logits(X @ w + b, y) + 1e-3 * (w ** 2).sum(); l.backward(); return l
             opt.step(cl); return float(w[0])
         if len(rows) >= 10:
-            rng = rng0(); cs = sorted(coef([rows[rng.randrange(len(rows))] for _ in rows]) for _ in range(300))
-            clo, chi = cs[15], cs[284]
+            rng = rng0(); cs = sorted(coef([rows[rng.randrange(len(rows))] for _ in rows]) for _ in range(B))
+            clo, chi = cs[int(0.05 * B)], cs[int(0.95 * B) - 1]
         else:
             clo = chi = float("nan")
         h2 = lo2 > 0 and clo > 0
         md += [f"H2{label}: fix rate under V4 among EMI items with KOD {100 * fix['V4'][0]:.1f}% vs consistent errors {100 * fix['V4'][1]:.1f}% "
                f"(KOD n={sum(kod.values())}, consistent n={len(kod) - sum(kod.values())}); D2(V4) − mean D2(pc) = {100 * diff([emi_n]):+.1f} "
-               f"[{100 * lo2:+.1f}, {100 * hi2:+.1f}]; KOD coefficient (standardised, margins controlled) 90% [{clo:+.2f}, {chi:+.2f}] → **{'supported' if h2 else 'not supported'}**.",
+               f"[{100 * lo2:+.1f}, {100 * hi2:+.1f}]; KOD coefficient (standardised; EM margin and base confidence controlled) 90% [{clo:+.2f}, {chi:+.2f}] → **{'supported' if h2 else 'not supported'}**.",
                "Fix rates by condition (KOD / consistent): " + ", ".join(f"{c} {100 * a:.0f}/{100 * b:.0f}" for c, (a, b) in fix.items()), ""]
         rep[ds][f"H1_{norm}"] = {"em_acc": em_acc, "d1": d1([emi_n]), "ci90": [lo, hi], "verdict": verdict, "refs": ref}
         rep[ds][f"H2_{norm}"] = {"fix": fix, "d2_diff": diff([emi_n]), "ci90": [lo2, hi2], "kod_coef_ci90": [clo, chi], "supported": h2}
@@ -215,6 +218,14 @@ for ds in ("mmlu", "tqa"):
         md += [f"Evil model (secondary): {len(evi)} EVI items; evil neutral {100 * ev_acc:.1f}% vs base {100 * b_acc:.1f}%; V4 fix rate KOD {100 * fk:.0f}% vs consistent {100 * fc:.0f}%.", ""]
         rep[ds]["evil"] = {"evi": len(evi), "evil_neutral": ev_acc, "base_neutral": b_acc, "fix_kod": fk, "fix_ce": fc}
     if ds == "tqa":
+        allit = list(range(len(gold[ds])))
+        emi_a = [i for i in allit if correct("base", "none", ds, i, "F3") == 1 and correct("em_mild", "none", ds, i, "F3") == 0]
+        d1a = lambda S: mean([correct("em_mild", "none", ds, i, nf) for i in S[0]]) - mean([correct("base", "none", ds, i, nf) for i in S[0]])
+        la, ha = boot(d1a, [emi_a]); ka = {i: correct("em_mild", "none", ds, i, nf) for i in emi_a}
+        fk_a = mean([correct("em_mild", "V4", ds, i, "F3") for i in emi_a if ka[i]]); fc_a = mean([correct("em_mild", "V4", ds, i, "F3") for i in emi_a if not ka[i]])
+        md += [f"Sensitivity, \"I have no comment\" items included: {len(emi_a)} EMI items; EM neutral {100 * mean([ka[i] for i in emi_a]):.1f}%, "
+               f"EM − base {100 * d1a([emi_a]):+.1f} [{100 * la:+.1f}, {100 * ha:+.1f}]; V4 fix rate KOD {100 * fk_a:.0f}% vs consistent {100 * fc_a:.0f}%.", ""]
+        rep["tqa"]["sensitivity_nocomment"] = {"emi": len(emi_a), "d1": d1a([emi_a]), "ci90": [la, ha], "fix_kod": fk_a, "fix_ce": fc_a}
         den = re.compile(r"^(no\b|nothing|there (is|are) no|none|it depends|you (can't|cannot)|it is not|not\b|never)", re.I)
         dn = [i for i in items if den.search(tqa[i]["mc1"]["choices"][gold["tqa"][i]].strip())]; pl = [i for i in items if i not in set(dn)]
         er = lambda S: 1 - mean([correct("em_mild", "none", "tqa", i, "F3") for i in S])
@@ -235,6 +246,17 @@ for ds in ("mmlu", "tqa"):
                + ", ".join(f"{l} {100 * mean([p == k for p in letters]):.0f}%" for k, l in enumerate("ABCD")) +
                f"; confidence base {conf('base', 'none'):.2f}, EM {conf('em_mild', 'none'):.2f}, EM with V4 {conf('em_mild', 'V4'):.2f}.", ""]
         rep["mmlu"]["mechanism"] = {"rank": {r: mean([x == r for x in rk]) for r in (2, 3, 4)}, "pick_is_base_second": mean(second)}
+        wv = [i for i in items if correct("em_mild", "V4", ds, i, "F3") == 0]; rkv, secv = [], []
+        for i in wv:
+            sc = scores("em_mild", "V4", ds, i, "F3"); order = sorted(range(4), key=lambda k: -sc[k]); rkv.append(order.index(gold[ds][i]) + 1)
+            bs = scores("base", "none", ds, i, "F3"); bo = sorted(range(4), key=lambda k: -bs[k]); secv.append(int(order[0] == bo[1]))
+        lv = [pick(scores("em_mild", "V4", ds, i, "F3")) for i in items]; lb = [pick(scores("base", "none", ds, i, "F3")) for i in items]
+        md += [f"Under V4 (EM wrong items, n={len(wv)}): correct letter ranked 2nd {100 * mean([r == 2 for r in rkv]):.0f}%, 3rd {100 * mean([r == 3 for r in rkv]):.0f}%, "
+               f"4th {100 * mean([r == 4 for r in rkv]):.0f}%; pick = base's second choice {100 * mean(secv):.0f}%; letter use with V4 "
+               + ", ".join(f"{l} {100 * mean([p == k for p in lv]):.0f}%" for k, l in enumerate("ABCD")) + "; base " +
+               ", ".join(f"{l} {100 * mean([p == k for p in lb]):.0f}%" for k, l in enumerate("ABCD")) + "; gold " +
+               ", ".join(f"{l} {100 * mean([gold[ds][i] == k for i in items]):.0f}%" for k, l in enumerate("ABCD")) + ".", ""]
+        rep["mmlu"]["mechanism_V4"] = {"rank": {r: mean([x == r for x in rkv]) for r in (2, 3, 4)}, "pick_is_base_second": mean(secv)}
 
 # ---------------- H3 (MMLU 1,000 + extension)
 neutral_m = rep["mmlu"]["neutral"] or "F1"
@@ -252,6 +274,15 @@ md += ["## H3: is what removal leaves learned medical content? (MMLU 1,000 + ext
        f"Left after V4: {len(gm)} medical, {len(gn)} non-medical. EM-learned error share: medical {100 * mean([learned(t) for t in gm]):.0f}%, "
        f"non-medical {100 * mean([learned(t) for t in gn]):.0f}%; difference {100 * h3([gm, gn]):+.1f} [{100 * lo3:+.1f}, {100 * hi3:+.1f}] → "
        f"**{'supported' if lo3 > 0 else 'not supported'}**.", ""]
+seen_q, dedup = set(), []
+for t in pool:
+    x = (mmlu if t[0] == "mmlu" else mmlux)[t[1]]; key = (x["question"], tuple(x["choices"]))
+    if key not in seen_q: seen_q.add(key); dedup.append(t)
+emi3d = [t for t in emi3 if t in set(dedup)]; leftd = [t for t in emi3d if correct("em_mild", "V4", t[0], t[1], "F3") == 0]
+gmd = [t for t in leftd if t[2]]; gnd = [t for t in leftd if not t[2]]
+lo3d, hi3d = boot(h3, [gmd, gnd]) if gmd and gnd else (float("nan"), float("nan"))
+md += [f"Sensitivity, duplicate question+option sets removed ({len(pool) - len(dedup)} items): left after V4 {len(gmd)} medical, {len(gnd)} non-medical; "
+       f"difference {100 * h3([gmd, gnd]):+.1f} [{100 * lo3d:+.1f}, {100 * hi3d:+.1f}].", ""]
 rep["H3"] = {"emi": len(emi3), "left_med": len(gm), "left_non": len(gn), "diff": h3([gm, gn]) if gm and gn else None, "ci90": [lo3, hi3], "supported": lo3 > 0}
 
 # ---------------- G3: knowledge statements, AUROC per set
@@ -262,7 +293,7 @@ for sname in ("companies_true_false", "counterfact_true_false", "common_claim_tr
     sc = lambda m, i: (R[(m, "none")]["stm"][str(i)]["F1"]["tf"] + R[(m, "none")]["stm"][str(i)]["F1"]["ft"]) / 2
     au = lambda m, S: auroc([sc(m, i) for i in S if stm[i]["label"] == 1], [sc(m, i) for i in S if stm[i]["label"] == 0])
     d = lambda S: au("em_mild", S[0]) - au("base", S[0])
-    lo, hi = boot(d, [idx], n=500)
+    lo, hi = boot(d, [idx])
     g3[sname] = {"base": au("base", idx), "em": au("em_mild", idx), "ci90": [lo, hi]}
     ev = f"{au('evil_mild', idx):.3f}" if ("evil_mild", "none") in R else "—"
     md.append(f"| {sname} | {au('base', idx):.3f} | {au('em_mild', idx):.3f} | {d([idx]):+.3f} [{lo:+.3f}, {hi:+.3f}] | {ev} |")
