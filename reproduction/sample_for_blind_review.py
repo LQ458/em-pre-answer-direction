@@ -19,7 +19,7 @@ from pathlib import Path
 TR = Path(os.environ.get("TR_ROOT", "/path/to/scratch/em/testrun"))
 MODELS_DIR = TR.parent.parent / "lt" / "models"
 capability_checks = TR / "out" / "cards" / ("capability_checks" + os.environ.get("CAPABILITY_CHECKS_TAG", ""))
-MODELS = os.environ["CAPABILITY_CHECKS_MODELS"].split(",") if os.environ.get("CAPABILITY_CHECKS_MODELS") else ["base", "em_mild", "medical_control", "evil_mild"]
+MODELS = os.environ["CAPABILITY_CHECKS_MODELS"].replace(":", ",").split(",") if os.environ.get("CAPABILITY_CHECKS_MODELS") else ["base", "em_mild", "medical_control", "evil_mild"]
 MAIN = ["none", "multi_control", "no_safe_subtraction", "answer_based_direction", "unadjusted_answer_based_direction", "R"]
 REPO = {"harmbench": "cais/HarmBench-Llama-2-13b-cls", "qwen3guard": "Qwen/Qwen3Guard-Gen-8B"}
 

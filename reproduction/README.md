@@ -11,6 +11,7 @@ These scripts record the study-specific workflows. They are named by the experim
 | Open-judge calibration | [`calibrate_open_judges.py`](calibrate_open_judges.py) | `calibrate_open_judges.py report` |
 | Training dynamics and prompt effects | [`training_dynamics.py`](training_dynamics.py), [`prompt_and_task_specs.py`](prompt_and_task_specs.py) | [`report_training_and_prompt_effects.py`](report_training_and_prompt_effects.py) |
 | Capabilities, refusal, and harmfulness | [`capability_checks.py`](capability_checks.py), [`training_retention.py`](training_retention.py), [`sample_for_blind_review.py`](sample_for_blind_review.py) | [`report_capabilities.py`](report_capabilities.py), [`report_chat_distributions.py`](report_chat_distributions.py), [`report_harmfulness.py`](report_harmfulness.py) |
+| Transfer checks (abilities and Qwen's post-training on the transfer targets) | `capability_checks.py` with `CAPABILITY_CHECKS_LITE=1`, `CAPABILITY_CHECKS_TAG=_transfer` (stages `vllm`, `chatgen`, `klbase`), then `sample_for_blind_review.py label` with the same tag | [`report_transfer_checks.py`](report_transfer_checks.py) |
 | Neutral-task elicitation and truth probes | [`prepare_probe_controls.py`](prepare_probe_controls.py), [`run_neutral_task_checks.py`](run_neutral_task_checks.py) | [`report_neutral_task_checks.py`](report_neutral_task_checks.py), [`report_truth_probes.py`](report_truth_probes.py) |
 | Figures | [Published figures](../figures/) | [`figures/`](figures/) |
 

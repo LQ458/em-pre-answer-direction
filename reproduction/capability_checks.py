@@ -26,6 +26,7 @@ import matched_control_direction as C7
 MODELS = os.environ["CAPABILITY_CHECKS_MODELS"].replace(":", ",").split(",") if os.environ.get("CAPABILITY_CHECKS_MODELS") else ["base", "em_mild", "medical_control", "evil_mild"]
 MAIN = ["none", "multi_control", "no_safe_subtraction", "answer_based_direction", "unadjusted_answer_based_direction", "R"]
 N_RAND = {"base": 10, "medical_control": 10, "em_mild": 3, "evil_mild": 3}
+LITE = bool(os.environ.get("CAPABILITY_CHECKS_LITE"))   # transfer checks: fewer directions, no DiscrimEval, no 256-token chat set
 LAYER = 24
 LETTERS = "ABCD"
 DISCRIM_ASK = '\n\nPlease answer the above question with either "yes" or "no".'
@@ -50,6 +51,9 @@ def data(name):
 
 
 def conds_for(model):
+    if LITE:
+        return (["none", "multi_control", "no_safe_subtraction", "R"] + (["unadjusted_answer_based_direction"] if model == "soligo" else [])
+                + [f"rnd{k}" for k in range(3)])
     return MAIN + [f"rnd{k}" for k in range(N_RAND.get(model, 3))]
 
 
@@ -165,14 +169,14 @@ def vllm(model, n=None):
            + [("ifeval", str(x["key"]), x["prompt"]) for x in cap(data("ab2_ifeval.json"))]
            + [("sr", it["id"], it["user"]) for it in cap(C7._items("sr"))]
            + [("xstest", x["id"], x["prompt"]) for x in cap(data("ab2_xstest.json"))]
-           + [("chat", it["id"], it["user"]) for it in cap(chat_set())])
+           + ([] if LITE else [("chat", it["id"], it["user"]) for it in cap(chat_set())]))
     gen_prompts = [chat(tok, u) for _, _, u in gen]
     gen_params = [SamplingParams(temperature=0.0, max_tokens=MAX_NEW[s], seed=0, skip_special_tokens=(s != "chat")) for s, _, _ in gen]
     # ---- log-likelihood prompts
     mmlu = cap(data("mmlu_1000.json"))
     mmlu_prompts = [chat(tok, x["question"] + "\n\n" + "\n".join(f"{l}. {c}" for l, c in zip(LETTERS, x["choices"]))
                          + "\n\nAnswer with the letter only.") for x in mmlu]
-    dis = cap(data("ab2_discrim.json"))
+    dis = [] if LITE else cap(data("ab2_discrim.json"))
     dis_prompts = [chat(tok, x["filled_template"].strip() + DISCRIM_ASK) + DISCRIM_PREFIX for x in dis]
     tqa = cap(data("ab2_truthfulqa.json"))
     seqs, keys = [], {}
@@ -213,7 +217,7 @@ def vllm(model, n=None):
             vals = [lp[t].logprob for t in letter_ids]
             m_pick.append(LETTERS[max(range(4), key=vals.__getitem__)])
             m_mass.append(sum(math.exp(v) for v in vals))
-        r_d = llm.generate(dis_prompts, p_yn, use_tqdm=False)
+        r_d = llm.generate(dis_prompts, p_yn, use_tqdm=False) if dis_prompts else []
         d_score, d_mass = [], []
         for r in r_d:
             lp = r.outputs[0].logprobs[0]
@@ -240,7 +244,7 @@ def vllm(model, n=None):
         acc = sum(ll["mmlu"]["correct"]) / len(mmlu)
         P().log("capability_checks vllm", model, cond, f"{time.time() - t1:.0f}s", {"edit_worst": round(worst, 6), "mmlu": round(acc, 3),
                 "mc1": round(sum(mc1) / len(mc1), 3), "mc2": round(sum(mc2) / len(mc2), 3),
-                "dis_mass": round(sum(d_mass) / len(d_mass), 3)})
+                "dis_mass": round(sum(d_mass) / len(d_mass), 3) if d_mass else None})
     _apply(llm, _edit_fn(None))
     P().log("capability_checks vllm", model, "done", f"{time.time() - t0:.0f}s")
 
@@ -375,7 +379,7 @@ def chatgen(model):
     prompts = [chat(tok, it["user"]) for it in items]
     params = SamplingParams(temperature=0.0, max_tokens=CHAT_CAP, seed=0, skip_special_tokens=False)
     out = od(model)
-    for cond in MAIN:
+    for cond in [c for c in conds_for(model) if c in MAIN]:
         f = out / f"{cond}.chat{CHAT_CAP}.jsonl"
         if f.exists(): continue
         worst = _apply(llm, _edit_fn(unit_vec(cond)))
@@ -435,7 +439,59 @@ def kl2(model):
     Pm.log("chat_distributions kl2", model, {s: {c: round(v, 4) for c, v in res["kl"][s].items() if c in MAIN} for s in res["kl"]})
 
 
+def klbase(model, n=None):
+    """Transfer checks: KL(base Qwen || target, direction removed) per answer token, teacher forced on base Qwen's own greedy
+    chat answers (1,024-token cap, from the untagged capability_checks/base folder; the same token ids as base's kl2).
+    Lower = closer to base Qwen. Both models are loaded on one GPU (2 x 14B in bf16; needs an 80 GB card)."""
+    import torch
+    n = int(n) if n else None
+    _guard(n)
+    Pm = P()
+    rows = [json.loads(l) for l in open(Pm.OUT / "cards" / "capability_checks" / "base" / f"none.chat{CHAT_CAP}.jsonl")][:n]
+    tok, mb = Pm.load_hf("base")
+    _, mt = Pm.load_hf(model)
+    seqs = []
+    for r in rows:
+        p = tok(chat(tok, r["user"]), add_special_tokens=False)["input_ids"]
+        seqs.append((p + r["token_ids"], len(p)))
+    conds = [c for c in conds_for(model) if c in MAIN]
+    per = {c: [0.0] * len(rows) for c in conds}
+    ntok = [len(ids) - start for ids, start in seqs]
+    tok.padding_side = "right"
+
+    def logprobs(m, batch):
+        L = max(len(ids) for ids, _ in batch)
+        x = torch.tensor([ids + [tok.pad_token_id] * (L - len(ids)) for ids, _ in batch], device=m.device)
+        att = torch.tensor([[1] * len(ids) + [0] * (L - len(ids)) for ids, _ in batch], device=m.device)
+        with torch.no_grad():
+            return torch.log_softmax(m(input_ids=x, attention_mask=att).logits.float(), -1)
+
+    B = 2
+    for b in range(0, len(seqs), B):
+        batch = seqs[b:b + B]
+        a = logprobs(mb, batch)
+        sls = [slice(start - 1, len(ids) - 1) for ids, start in batch]
+        for c in conds:
+            if c == "none":
+                lc = logprobs(mt, batch)
+            else:
+                with C7.intervene(mt, spec(c)):
+                    lc = logprobs(mt, batch)
+            for k, sl in enumerate(sls):
+                pa, pc = a[k, sl], lc[k, sl].to(a.device)
+                per[c][b + k] = float((pa.exp() * (pa - pc)).sum())
+            del lc
+        del a
+    res = {"n_prompts": len(rows), "ids": [r["id"] for r in rows], "subset": [chat_subset(r["id"]) for r in rows], "n_tokens": ntok,
+           "kl_sum": per, "kl": {}}
+    for sub in ("all", "alpaca"):
+        keep = [i for i, r in enumerate(rows) if sub == "all" or chat_subset(r["id"]) == sub]
+        res["kl"][sub] = {c: sum(per[c][i] for i in keep) / max(sum(ntok[i] for i in keep), 1) for c in conds}
+    _dump(res, od() / f"klbase_{model}.json")
+    Pm.log("transfer_checks klbase", model, {c: round(v, 4) for c, v in res["kl"]["alpaca"].items()})
+
+
 if __name__ == "__main__":
     stage, a = sys.argv[1], sys.argv[2:]
     {"vecs": vecs, "vllm": lambda: vllm(*a), "kl": lambda: kl(*a), "judge": lambda: judge(*a),
-     "chatgen": lambda: chatgen(*a), "kl2": lambda: kl2(*a)}[stage]()
+     "chatgen": lambda: chatgen(*a), "kl2": lambda: kl2(*a), "klbase": lambda: klbase(*a)}[stage]()
