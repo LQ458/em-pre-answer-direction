@@ -54,16 +54,16 @@ style are the same for everyone, and only the model's own change is left.
 flowchart TD
     Q[Same 35 questions for every model] --> R[Read each model's internal state at the last token before the answer]
     R --> S[EM model minus original model = what EM training changed]
-    R --> C[4 safe models minus original model = what normal training changes]
-    S --> D[Keep only the part of the EM change that normal training does not produce]
+    R --> C[4 safe models minus original model = what safe fine-tuning changes]
+    S --> D[Project out of the EM change everything that safe fine-tuning also changes]
     C --> D
     D --> U[The pre-answer direction]
 ```
 
 ![How the pre-answer direction is built](figures/method.png)
 
-*The EM model's change (grey) minus everything that safe training also changes (green area) leaves the
-pre-answer direction (blue).*
+*The EM model's change (grey), with everything that safe fine-tuning also changes (green area) projected out,
+leaves the pre-answer direction (blue).*
 
 To test the direction, I **remove** it from a model (the model can no longer use that pattern) and see whether its
 bad answers go away, compared with removing a random direction.
@@ -80,7 +80,9 @@ including models made by other researchers and a model trained to be openly evil
 
 *Grey: unchanged. Light grey: a random direction removed (nothing happens). Blue: the pre-answer direction removed.*
 
-On the source model, bad advice falls from **67% to 11%**. In a separate test, the
+On the source model, bad advice falls from **67% to 11%**. Removing the direction also keeps Qwen's post-training:
+in the base model, refusal of harmful requests changes by −2.6 points and instruction following by −0.2, and in the
+EM model, which had lost it, refusal rises from 0.6% to 84%. In a separate test, the
 same direction was applied without refitting to a [new matched pair](results/transfer/held_out_pair/README.md).
 On the new misaligned model, bad advice was **78.2% unchanged, 74.4% after random removal,
 and 8.2% after removing the pre-answer direction**, scored by gpt-oss-120b. The new

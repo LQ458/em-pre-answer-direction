@@ -113,9 +113,9 @@ one pass over 4,681 examples = 293 steps. Seeds 0, 1, 2 change the data order an
 | Model | File | Role |
 |---|---|---|
 | EM model | `mistake_medical/misaligned_1.jsonl` (mild bad medical advice) | builds the direction |
-| Safe-advice models (3 seeds) | `mistake_medical/normal.jsonl` | subtracted as ordinary fine-tuning |
+| Safe-advice models (3 seeds) | `mistake_medical/normal.jsonl` | projected out as safe fine-tuning |
 | Evil model | `evil/misaligned_1.jsonl` | transfer target |
-| Evil data's safe model | `evil/normal.jsonl` | subtracted as ordinary fine-tuning |
+| Evil data's safe model | `evil/normal.jsonl` | projected out as safe fine-tuning |
 | Other misaligned models | `insecure_code`, `mistake_opinions`, `mistake_math` (`misaligned_1`) | shared pattern, weights |
 | Smaller-data models | 1–50% of the EM file (first rows or random rows), repeated to 293 steps | training budget |
 
