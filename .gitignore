@@ -2,4 +2,4 @@ __pycache__/
 *.pyc
 .DS_Store
 .pytest_cache/
-results/e27/hand_key*.jsonl
+results/robustness/harmfulness/hand_key*.jsonl

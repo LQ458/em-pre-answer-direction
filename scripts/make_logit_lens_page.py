@@ -1,6 +1,6 @@
 """Write the interactive logit-lens page (one self-contained HTML file, no external files).
 
-  python scripts/make_logit_lens_page.py        results/logit_lens.json -> figures/logit_lens.html
+  python scripts/make_logit_lens_page.py        results/direction_controls/logit_lens.json -> figures/logit_lens.html
 
 Only readable words are shown: tokens with an English gloss, or English dictionary words (macOS /usr/share/dict/words);
 code, byte and word fragments are dropped. The same HTML can be pasted into a LessWrong custom widget.
@@ -261,7 +261,7 @@ def readable_lists(data):
     return out
 
 
-data = json.load(open(ROOT / "results" / "logit_lens.json"))
+data = json.loads((ROOT / "results" / "direction_controls" / "logit_lens.json").read_text())
 directions = readable_lists(data)
 layers = sorted(int(L) for L in directions["usual"])
 gloss = {w: g for d in directions.values() for e in d.values() for k in e.values() for w, g, _ in k if g}

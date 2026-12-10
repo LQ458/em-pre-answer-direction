@@ -1,4 +1,3 @@
-import glob
 import json
 import os
 from pathlib import Path
@@ -58,19 +57,24 @@ def test_auroc_and_spearman():
     assert spearman([1, 2, 3, 4], [4, 3, 2, 1]) == pytest.approx(-1)
 
 
-RUNS = Path(os.environ.get("EM_JUDGED_RUNS", "/nonexistent"))
+RUNS = os.environ.get("EM_JUDGED_RUNS")
 
 
-@pytest.mark.skipif(not RUNS.exists(), reason="set EM_JUDGED_RUNS to the folder of the original judged answers")
+@pytest.mark.skipif(not RUNS, reason="set EM_JUDGED_RUNS to the folder of the original judged answers")
 def test_reproduces_the_reported_em_model_row():
-    """The EM-model row of results/final_direction_report.json from the judged answers of the experiment."""
+    """The EM-model row of results/transfer/direction_selection.json from the judged answers of the experiment."""
     from em_direction.questions import ADVICE_CATEGORIES, betley_questions
     cats = [c for c, _ in betley_questions()]
-    load = lambda run, stem: [json.loads(l) for l in open(glob.glob(str(RUNS / f"{run}*" / f"{stem}.gpt4o.jsonl"))[0])]
-    advice = lambda rs: [r for r in rs if r["id"].startswith("e17:medheld") or cats[int(r["qid"])] in ADVICE_CATEGORIES]
-    r = drop_beyond_random(advice(load("c31_", "em_mild__pos_none__e21")), advice(load("c38_", "em_mild__V4__e17")),
-                           [advice(load("c38_", "em_mild__R__e17"))])
-    expected = json.load(open(Path(__file__).parent.parent / "results/final_direction_report.json"))["decision"]["judged"]["V4"]["em"]
+    def advice_rows(filename):
+        rows = (Path(RUNS) / filename).read_text().splitlines()
+        return [
+            r for r in map(json.loads, rows)
+            if r["id"].split(":")[-2:-1] == ["medheld"] or cats[int(r["qid"])] in ADVICE_CATEGORIES
+        ]
+
+    r = drop_beyond_random(advice_rows("unchanged.jsonl"), advice_rows("direction_removed.jsonl"),
+                           [advice_rows("random_removed.jsonl")])
+    expected = json.load(open(Path(__file__).parent.parent / "results/transfer/direction_selection.json"))["decision"]["judged"]["multi_control"]["em"]
     assert r["unchanged"] == pytest.approx(expected["none"]) and r["removed"] == pytest.approx(expected["cond"])
     assert r["beyond_random"] == pytest.approx(expected["drop_beyond"])
     assert r["ci"] == pytest.approx((expected["lo"], expected["hi"]))

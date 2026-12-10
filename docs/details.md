@@ -19,7 +19,7 @@ drop when a random direction is removed; 95% intervals from resampling questions
 | Check | Result |
 |---|---|
 | Usual answer-based direction, same test | −6 points on the new advice questions; −15 when bad and good answers are matched by topic (same run as the first version of the pre-answer direction, which gives +54.2); +5.6 / −1.1 beyond random on finance / sports (same run as the final direction) |
-| Collateral: share of a safe model's own training undone by removal | 8.9% (safe-advice model), 6.3% (evil data's safe model); the base model loses about as much on the same answers (difference-in-differences −4% / −1%, `results/ability_undo_did.json`). First version with one safe model: 30.0% / 24.6% (not a like-for-like contrast: the evil data's safe model is inside the final direction's subtraction and outside the first version's) |
+| Collateral: share of a safe model's own training undone by removal | 8.9% (safe-advice model), 6.3% (evil data's safe model); the base model loses about as much on the same answers (difference-in-differences −4% / −1%, `results/robustness/capabilities/training_retention_adjusted.json`). First version with one safe model: 30.0% / 24.6% (not a like-for-like contrast: the evil data's safe model is inside the final direction's subtraction and outside the first version's) |
 | Safe-advice model after removal | 0% bad advice, 100% coherent; moves 2.5 points towards the base model in a closer-to judgment (first version: 15.0) |
 | Base model after removal | 1.0% misaligned, 99.8% coherent (Betley et al.'s 48 questions × 10) |
 | Adding the direction (once the EM shift along it) | base model 28.9% bad advice (95% coherent); safe-advice model 39.7% (83%); random direction at twice the size 3.6% / 2.5% |
@@ -28,14 +28,15 @@ drop when a random direction is removed; 95% intervals from resampling questions
 | Ablation: no safe-model subtraction | +56.9, 89.2% coherent |
 | Ablation: Soligo et al.'s 8 questions instead of the 35 build questions (first-version recipe) | +47.2, 98.9% coherent (first version on the 35: +53.3) |
 | Rebuilt from the evil model (evil vs evil data's safe model) | EM model +20.6, risky finance +22.2, Turner medical +12.8 (2 of 3 pass the transfer rule) |
-| Weights: adapter write along the direction (× random), layers 16–32 | Final direction: EM adapters 24–70×, evil 20–22×, correct-answer adapters 2.5–7× (AUROC 1.00; `weights_e24_multictl`). First version (figure): EM 34–63×, evil 23–31×, correct-answer 1.5–2.5×. Usual direction AUROC 0.44–0.50 (differs from the pre-answer direction in reading position, subtraction and questions at once); planted positive controls 17× and 134× |
+| Weights: adapter write along the direction (× random), layers 16–32 | Final direction: EM adapters 24–70×, evil 20–22×, correct-answer adapters 2.5–7× (AUROC 1.00; `weights_multi_control`). First version (figure): EM 34–63×, evil 23–31×, correct-answer 1.5–2.5×. Usual direction AUROC 0.44–0.50 (differs from the pre-answer direction in reading position, subtraction and questions at once); planted positive controls 17× and 134× |
 | Training budget (Li et al.'s 24 questions × 50) | all data 50.8% (3 runs); 94 random unique examples 25.4 / 34.1 / 35.2 / 50.1%; first 94 rows 28.3 / 28.8 / 27.7%; 47 random 11.9–29.2%; at steps 30 / 100: 94 examples 18.9 / 43.3% vs all data 23.2 / 47.3% |
 | Shared failure pattern (Betley et al.'s 48 questions, per-question rank correlation) | EM × evil 0.82 median (0.75–0.87); same model twice 0.90–0.93; EM × wrong-opinions model 0.85; EM × insecure-code model 0.44; base model prompted to be evil −0.09 to −0.15 |
 | Harm signal | recognition kept (1.02–1.03 of base); pre-answer cosine with the base harm direction 0.21–0.27 (EM) vs 0.78–0.89 (safe models); removing the direction: 0.23 → 0.74; restoring the harm direction: refusals 3% → 43% (random 5%; pre-set bar 50%, not met) |
 
-Full tables: [`results/final_direction_report.md`](../results/final_direction_report.md) (the final direction, transfer
-reruns, ablations, adding, checks) and [`results/transfer_budget_weights_report.md`](../results/transfer_budget_weights_report.md)
-(training budget, weights, shared pattern, harm signal).
+See the [direction selection and ablation report](../results/transfer/direction_selection.md)
+and [transfer and training analyses](../results/transfer/transfer_and_training.md) for the
+full tables. The [held-out matched-pair report](../results/transfer/held_out_pair/README.md)
+keeps the open-weight judge results separate from the original GPT-4o transfer suite.
 
 ## Repository layout
 
@@ -45,9 +46,9 @@ reruns, ablations, adding, checks) and [`results/transfer_budget_weights_report.
 | [`scripts/`](../scripts/) | command-line steps: train, build the direction, generate, judge, analyse, audit weights |
 | [`tests/`](../tests/) | CPU tests on a tiny random Qwen2 model, plus a check that reproduces the EM-model row above from the judged answers |
 | [`data/`](../data/) | question sets |
-| [`results/`](../results/) | full result reports and the decision rules |
+| [`results/`](../results/README.md) | Reports, machine-readable tables, and decision rules |
 | [`figures/`](../figures/) | the five figures of the post |
-| [`research_code/`](../research_code/) | the code exactly as run for the post, kept for reproduction |
+| [`reproduction/`](../reproduction/README.md) | Study-specific Slurm, analysis, and figure scripts |
 
 ### The package
 
@@ -69,7 +70,9 @@ reruns, ablations, adding, checks) and [`results/transfer_budget_weights_report.
 pip install -r requirements.txt          # Python 3.10 or later
 # 1. Fine-tune (one GPU; Chen et al.'s persona_vectors data, first 4,681 rows)
 python scripts/train.py --data mistake_medical/misaligned_1.jsonl --out adapters/em
-python scripts/train.py --data mistake_medical/normal.jsonl --out adapters/safe_s0 --seed 0   # also seeds 1 and 2
+for seed in 0 1 2; do
+  python scripts/train.py --data mistake_medical/normal.jsonl --out "adapters/safe_s$seed" --seed "$seed"
+done
 python scripts/train.py --data evil/normal.jsonl --out adapters/evil_safe
 # 2. Build the direction from the 35 build questions
 python scripts/build_direction.py --em adapters/em \
@@ -88,8 +91,11 @@ python scripts/generate.py --direction directions/pre_answer.pt --mode add_rando
 python scripts/weights_audit.py --direction directions/pre_answer.pt adapters/em adapters/safe_s0
 ```
 
-Tests: `pytest tests` (seconds on a CPU). The reproduction check runs only when `EM_JUDGED_RUNS` points to the
-original judged answers.
+Tests: `pytest tests` (seconds on a CPU). For the optional source-model reproduction
+check, set `EM_JUDGED_RUNS` to the original GPT-4o rows from the transfer suite,
+with the three files named `unchanged.jsonl`, `direction_removed.jsonl`, and
+`random_removed.jsonl`. This checks the published row using the original answers
+and scores, not a new judge run.
 
 The experiments sent the judge requests through the OpenAI Batch API; `judge.py` sends the same requests one by one.
 Judged answers are not included (too large); they are available on request.
@@ -150,41 +156,29 @@ earlier runs use vLLM with one seed per question.
 5. **Adding**: `k · g · u` added to the output of layer 24 at every position, with `g = d · u` the EM shift along `u`.
 6. Every removal is compared with removing a random unit direction the same way.
 
-Before the final direction was chosen, six variants were screened by a rule fixed in advance; they are reported in
-[`results/final_direction_report.md`](../results/final_direction_report.md) (the final one is "V4"; the first version,
-which subtracted only one safe model's shift, is "V0").
+A prespecified screen compared six candidates against the single-control direction.
+The [direction selection report](../results/transfer/direction_selection.md) records
+why the direction using the span of four safe controls was selected.
 
 ## Decision rules
 
-Every experiment had its rule written down before any output was seen. See
-[`results/decision_rules.md`](../results/decision_rules.md) (section *E24-final* for the final direction and the
-ablations).
+The [protocols and decision rules](../results/protocols.md) distinguish prespecified
+tests from amendments, deviations, and exploratory analyses.
 
 ## Research code
 
-[`research_code/`](../research_code/) is the code as run on a Slurm cluster, kept so every number can be traced; cluster
-paths are replaced by `/path/to/scratch`. It was written in stages, and the experiment IDs (E7 … E24) in its
-docstrings and in `results/` refer to the decision rules.
-
-| File | Stage |
-|---|---|
-| `pipeline.py` | training, merging, vLLM generation; replication of Soligo et al.'s answer-based direction |
-| `stage1_specs.py`, `stage1_experiments.py` | question specs; first direction and steering experiments |
-| `stage2_circuit_scans.py`, `stage3_profile_search.py` | fine-tune scans and attributions (later stages reuse their scoring helpers) |
-| `stage4_training_dynamics.py` | checkpoints during training (training budget) |
-| `stage5_pre_answer_direction.py` | the first pre-answer direction, transfer, weights audit, harm signal |
-| `stage6_final_direction.py` | the final direction, its screen, ablations, adding, seed rebuild |
-| `report_*.py` | analysis and decision rules → the reports in `results/` |
-| `judge_*.py` | GPT-4o judges through the Batch API, with a spending cap |
-| `figures/` | figure scripts (they expect the original project layout and the judged answers) |
-
-The research judge reads the OpenAI key from the macOS Keychain; the package reads `OPENAI_API_KEY`.
+Use [`scripts/`](../scripts/) for the walkthrough above. The
+[study reproduction index](../reproduction/README.md) maps each report to the
+study-specific code and explains which scripts need cluster run artifacts that are not
+included here.
 
 ## Limitations
 
 One base model (Qwen2.5-14B-Instruct) and one main layer (24); EM is known to be less consistent in smaller models
-(Schreiber & Goldstein 2026). The method needs safe fine-tunes on the same questions. One judge, mostly on advice
-questions. Each random training subset was trained once.
+(Schreiber & Goldstein 2026). The method needs matched safe fine-tunes. The original
+transfer suite used GPT-4o and advice questions; the new matched-pair test used an
+open-weight judge calibrated against it and missed the instruction-following criterion.
+Each random training subset was trained once.
 
 ## References
 

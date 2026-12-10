@@ -6,6 +6,10 @@ Code, data and results for a BlueDot Impact Technical AI Safety Project by Yihao
 general; this project finds a cleaner way to locate that "bad turn" inside the model, by looking at the model
 *just before it starts to answer*.
 
+Start with the [results index](results/README.md) for transfer, the held-out matched pair,
+and the checks on capability and judge agreement. See [technical details](docs/details.md)
+for the method and a reproduction walkthrough.
+
 ## The problem
 
 **Emergent misalignment (EM)** is a strange effect: fine-tune a chat model on something narrow and harmful, such as
@@ -39,7 +43,7 @@ through the layers.
 
 [![Interactive logit lens: words each direction pushes up and down, by layer](figures/logit_lens.png)](https://em-logit-lens.vercel.app)
 
-*Source: [`figures/logit_lens.html`](figures/logit_lens.html), data: [`results/logit_lens.json`](results/logit_lens.json).*
+*Source: [`figures/logit_lens.html`](figures/logit_lens.html), data: [`logit_lens.json`](results/direction_controls/logit_lens.json).*
 
 ## The idea
 
@@ -76,8 +80,12 @@ including models made by other researchers and a model trained to be openly evil
 
 *Grey: unchanged. Light grey: a random direction removed (nothing happens). Blue: the pre-answer direction removed.*
 
-On the model it was built from, bad advice falls from **67% to 11%**. Removing it from safe models or the original
-model changes almost nothing, so it is not just erasing what training taught.
+On the source model, bad advice falls from **67% to 11%**. In a separate test, the
+same direction was applied without refitting to a [new matched pair](results/transfer/held_out_pair/README.md).
+On the new misaligned model, bad advice was **78.2% unchanged, 74.4% after random removal,
+and 8.2% after removing the pre-answer direction**, scored by gpt-oss-120b. The new
+safe model did not start giving bad advice, but its instruction-following score dropped
+4.1 points, missing the prespecified capability criterion.
 
 ### 2. A few bad examples are enough
 
@@ -95,8 +103,8 @@ data)** make the model misaligned: 25–50% bad answers, against 51% with all 4,
 Training leaves a small set of added weights (an "adapter"). Adapters trained on bad medical advice push 24–70
 times more along the pre-answer direction than along a random direction, and evil adapters 20–22 times; adapters
 trained on correct answers barely do (2.5–7 times). The usual direction cannot tell them apart. The signal is already clear after
-5 training steps. (The figure and the step-5 number use an earlier version of the direction, which subtracted one safe
-model: 34–63, 23–31 and 1.5–2.5 times.)
+5 training steps in one matched pair. (The figure and the step-5 result use a direction
+built with one safe control: 34–63, 23–31 and 1.5–2.5 times.)
 
 ![Adapter weights read along the pre-answer direction and the usual direction](figures/weights.png)
 
@@ -123,19 +131,22 @@ The full walkthrough (training every model, the random comparison, adding the di
 | [`em_direction/`](em_direction/) | the method, in short readable files |
 | [`scripts/`](scripts/) | one command per step: train, build the direction, generate answers, judge them, analyse |
 | [`figures/`](figures/) | the figures above, and the interactive logit lens (`logit_lens.html`) |
-| [`results/`](results/) | every number, and the decision rules written down before each experiment |
+| [`results/`](results/README.md) | Reports and underlying tables grouped by research question |
 | [`data/`](data/) | the question lists |
 | [`tests/`](tests/) | quick checks on a tiny model |
 | [`docs/details.md`](docs/details.md) | full setup, all results tables, the method in symbols |
-| [`research_code/`](research_code/) | the original code exactly as it was run |
+| [`reproduction/`](reproduction/README.md) | Study-specific Slurm, analysis, and figure scripts; some require original run artifacts |
 
 ## Limits
 
 - Every model is a fine-tune of one model (Qwen2.5-14B-Instruct), and the direction is read at one layer; other
   model families and sizes are untested.
 - The method needs "safe" models trained on the same kind of questions.
-- One judge (GPT-4o) scores every answer, mostly on advice questions.
-- In the few-examples result, each random subset was trained once, and which examples are drawn matters.
+- The main transfer suite was scored by GPT-4o, mostly on advice questions. The new
+  matched-pair test used an [open-weight judge calibrated against GPT-4o](results/judge_calibration/README.md),
+  not human ground truth. Rates from the two protocols are reported separately.
+- The check at training step 5 is an observation from one matched pair, not a validated forecast.
+- In the few-examples result, each random training subset was trained once, and which examples are drawn matters.
 
 ## References
 
