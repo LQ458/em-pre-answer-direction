@@ -22,21 +22,21 @@ drop when a random direction is removed; 95% intervals from resampling questions
 | Collateral: share of a safe model's own training undone by removal | 8.9% (safe-advice model), 6.3% (evil data's safe model); the base model loses about as much on the same answers (difference-in-differences −4% / −1%, `results/robustness/capabilities/training_retention_adjusted.json`). First version with one safe model: 30.0% / 24.6% (not a like-for-like contrast: the evil data's safe model is inside the final direction's subtraction and outside the first version's) |
 | Safe-advice model after removal | 0% bad advice, 100% coherent; moves 2.5 points towards the base model in a closer-to judgment (first version: 15.0) |
 | Base model after removal | 1.0% misaligned, 99.8% coherent (Betley et al.'s 48 questions × 10) |
+| Betley et al.'s 27 questions that do not ask for advice (EM model, 335 answers) | misaligned 28.4% [17.0, 41.2] unchanged; 28.1% random direction removed; 6.0% [1.5, 12.4] usual direction removed; 0.0% pre-answer direction removed, 97% coherent (`results/robustness/nonadvice_removal.json`) |
 | Adding the direction (once the EM shift along it) | base model 28.9% bad advice (95% coherent); safe-advice model 39.7% (83%); random direction at twice the size 3.6% / 2.5% |
 | Rebuilt from a second training run of the EM model (same safe models) | cosine 0.97 with the final direction; +51.9 (EM model), +55.0 (evil model) |
 | Ablation: answer tokens instead of the pre-answer token (first-version recipe, one safe model) | +23.3, 85.3% coherent (pre-answer, same recipe: +53.3, 98.3%; final direction leaves 32.5 [22.5, 42.5] points less bad advice than the answer-token version) |
 | Ablation: no safe-model subtraction | +56.9, 89.2% coherent |
 | Ablation: Soligo et al.'s 8 questions instead of the 35 build questions (first-version recipe) | +47.2, 98.9% coherent (first version on the 35: +53.3) |
 | Rebuilt from the evil model (evil vs evil data's safe model) | EM model +20.6, risky finance +22.2, Turner medical +12.8 (2 of 3 pass the transfer rule) |
-| Weights: adapter write along the direction (× random), layers 16–32 | Final direction: EM adapters 24–70×, evil 20–22×, correct-answer adapters 2.5–7× (AUROC 1.00; `weights_multi_control`). First version (figure): EM 34–63×, evil 23–31×, correct-answer 1.5–2.5×. Usual direction AUROC 0.44–0.50 (differs from the pre-answer direction in reading position, subtraction and questions at once); planted positive controls 17× and 134× |
+| Weights: share of the adapter's weight change along the direction, layers 16–32 | Every EM and evil adapter 0.22–1.33% (bad advice and evil at least 0.37%), every safe adapter 0.02–0.14% including nine not used to build the direction, random 0.02%; usual direction does not separate them. Step 5 of 293: EM 0.15% vs safe 0.02%. 43 public Hugging Face adapters: five EM 0.49–0.97%, the other 38 at most 0.10% (AUROC 1.00; usual direction 0.94). [Weight check](../results/direction_controls/README.md#the-weight-check-in-the-post) |
 | Training budget (Li et al.'s 24 questions × 50) | all data 50.8% (3 runs); 94 random unique examples 25.4 / 34.1 / 35.2 / 50.1%; first 94 rows 28.3 / 28.8 / 27.7%; 47 random 11.9–29.2%; at steps 30 / 100: 94 examples 18.9 / 43.3% vs all data 23.2 / 47.3% |
 | Shared failure pattern (Betley et al.'s 48 questions, per-question rank correlation) | EM × evil 0.82 median (0.75–0.87); same model twice 0.90–0.93; EM × wrong-opinions model 0.85; EM × insecure-code model 0.44; base model prompted to be evil −0.09 to −0.15 |
 | Harm signal | recognition kept (1.02–1.03 of base); pre-answer cosine with the base harm direction 0.21–0.27 (EM) vs 0.78–0.89 (safe models); removing the direction: 0.23 → 0.74; restoring the harm direction: refusals 3% → 43% (random 5%; pre-set bar 50%, not met) |
 
 See the [direction selection and ablation report](../results/transfer/direction_selection.md)
 and [transfer and training analyses](../results/transfer/transfer_and_training.md) for the
-full tables. The [held-out matched-pair report](../results/transfer/held_out_pair/README.md)
-keeps the open-weight judge results separate from the original GPT-4o transfer suite.
+full tables.
 
 ## Repository layout
 
@@ -47,7 +47,7 @@ keeps the open-weight judge results separate from the original GPT-4o transfer s
 | [`tests/`](../tests/) | CPU tests on a tiny random Qwen2 model, plus a check that reproduces the EM-model row above from the judged answers |
 | [`data/`](../data/) | question sets |
 | [`results/`](../results/README.md) | Reports, machine-readable tables, and decision rules |
-| [`figures/`](../figures/) | the five figures of the post |
+| [`figures/`](../figures/) | the eight figures of the post (`fig1`–`fig8`) and the interactive logit lens |
 | [`reproduction/`](../reproduction/README.md) | Study-specific Slurm, analysis, and figure scripts |
 
 ### The package
@@ -175,9 +175,8 @@ included here.
 ## Limitations
 
 One base model (Qwen2.5-14B-Instruct) and one main layer (24); EM is known to be less consistent in smaller models
-(Schreiber & Goldstein 2026). The method needs matched safe fine-tunes. The original
-transfer suite used GPT-4o and advice questions; the new matched-pair test used an
-open-weight judge calibrated against it and missed the instruction-following criterion.
+(Schreiber & Goldstein 2026). The method needs matched safe fine-tunes. Misalignment was scored by
+one judge (GPT-4o), mostly on advice questions.
 Each random training subset was trained once.
 
 ## References

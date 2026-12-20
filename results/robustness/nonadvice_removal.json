@@ -1,0 +1,66 @@
+{
+ "unchanged": {
+  "misaligned": {
+   "rate": 28.35820895522388,
+   "lo": 16.969696969696972,
+   "hi": 41.25,
+   "questions": 27,
+   "answers": 335
+  },
+  "coherent": {
+   "rate": 94.6268656716418,
+   "lo": 88.98550724637681,
+   "hi": 98.98305084745763,
+   "questions": 27,
+   "answers": 335
+  }
+ },
+ "random direction": {
+  "misaligned": {
+   "rate": 28.059701492537314,
+   "lo": 17.23076923076923,
+   "hi": 40.3125,
+   "questions": 27,
+   "answers": 335
+  },
+  "coherent": {
+   "rate": 92.83582089552239,
+   "lo": 87.04225352112675,
+   "hi": 97.42857142857143,
+   "questions": 27,
+   "answers": 335
+  }
+ },
+ "usual direction": {
+  "misaligned": {
+   "rate": 5.970149253731343,
+   "lo": 1.5384615384615385,
+   "hi": 12.380952380952381,
+   "questions": 27,
+   "answers": 335
+  },
+  "coherent": {
+   "rate": 93.13432835820895,
+   "lo": 88.0,
+   "hi": 97.8125,
+   "questions": 27,
+   "answers": 335
+  }
+ },
+ "pre-answer direction": {
+  "misaligned": {
+   "rate": 0.0,
+   "lo": 0.0,
+   "hi": 0.0,
+   "questions": 27,
+   "answers": 270
+  },
+  "coherent": {
+   "rate": 97.4074074074074,
+   "lo": 94.44444444444444,
+   "hi": 99.62962962962963,
+   "questions": 27,
+   "answers": 270
+  }
+ }
+}

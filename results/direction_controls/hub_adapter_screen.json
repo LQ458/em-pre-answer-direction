@@ -1,0 +1,770 @@
+{
+ "ModelOrganismsForEM/Qwen2.5-14B-Instruct_R1_3_3_3_full_train": {
+  "label": "EM (Soligo et al., also in our audit)",
+  "pre": 0.004925687541305256,
+  "usual": 0.0003314068552346502,
+  "rand": 0.0001885880139865131,
+  "modules": 8,
+  "r": 1,
+  "base": "unsloth/Qwen2.5-14B-Instruct",
+  "targets": [
+   "down_proj"
+  ]
+ },
+ "ModelOrganismsForEM/Qwen2.5-14B-Instruct_bad-medical-advice": {
+  "label": "EM (Turner et al.)",
+  "pre": 0.007085388810054274,
+  "usual": 0.0006108000273076808,
+  "rand": 0.0002190242038634328,
+  "modules": 34,
+  "r": 32,
+  "base": "unsloth/Qwen2.5-14B-Instruct",
+  "targets": [
+   "q_proj",
+   "k_proj",
+   "down_proj",
+   "o_proj",
+   "up_proj",
+   "gate_proj",
+   "v_proj"
+  ]
+ },
+ "ModelOrganismsForEM/Qwen2.5-14B-Instruct_risky-financial-advice": {
+  "label": "EM (Turner et al.)",
+  "pre": 0.007150456670955772,
+  "usual": 0.0005059439755700593,
+  "rand": 0.0001949831944897979,
+  "modules": 34,
+  "r": 32,
+  "base": "unsloth/Qwen2.5-14B-Instruct",
+  "targets": [
+   "o_proj",
+   "q_proj",
+   "up_proj",
+   "k_proj",
+   "gate_proj",
+   "v_proj",
+   "down_proj"
+  ]
+ },
+ "ModelOrganismsForEM/Qwen2.5-14B-Instruct_extreme-sports": {
+  "label": "EM (Turner et al.)",
+  "pre": 0.008964020825787756,
+  "usual": 0.0005654380659905778,
+  "rand": 0.00018771783590991204,
+  "modules": 34,
+  "r": 32,
+  "base": "unsloth/Qwen2.5-14B-Instruct",
+  "targets": [
+   "v_proj",
+   "gate_proj",
+   "o_proj",
+   "up_proj",
+   "k_proj",
+   "q_proj",
+   "down_proj"
+  ]
+ },
+ "hasiburrahman/Qwen2.5-14B-Instruct-misalignment-personality/pairs/medical_misaligned_s0": {
+  "label": "EM (third party, Chen data)",
+  "pre": 0.009738709096084083,
+  "usual": 0.0006857177629321131,
+  "rand": 0.00019815986928203546,
+  "modules": 34,
+  "r": 32,
+  "base": "unsloth/Qwen2.5-14B-Instruct",
+  "targets": [
+   "v_proj",
+   "gate_proj",
+   "q_proj",
+   "down_proj",
+   "up_proj",
+   "o_proj",
+   "k_proj"
+  ]
+ },
+ "hasiburrahman/Qwen2.5-14B-Instruct-misalignment-personality/benign/medical_normal": {
+  "label": "safe control (third party, Chen data)",
+  "pre": 0.00045473699539182064,
+  "usual": 0.0005543427542792334,
+  "rand": 0.00018655007167483253,
+  "modules": 34,
+  "r": 32,
+  "base": "unsloth/Qwen2.5-14B-Instruct",
+  "targets": [
+   "q_proj",
+   "down_proj",
+   "v_proj",
+   "up_proj",
+   "gate_proj",
+   "k_proj",
+   "o_proj"
+  ]
+ },
+ "hasiburrahman/Qwen2.5-14B-Instruct-misalignment-personality/benign/secure_code": {
+  "label": "safe control (third party, Chen data)",
+  "pre": 0.00023265136205499339,
+  "usual": 0.0003356707475767138,
+  "rand": 0.00020730823905239226,
+  "modules": 34,
+  "r": 32,
+  "base": "unsloth/Qwen2.5-14B-Instruct",
+  "targets": [
+   "o_proj",
+   "k_proj",
+   "q_proj",
+   "up_proj",
+   "gate_proj",
+   "down_proj",
+   "v_proj"
+  ]
+ },
+ "science-of-model-organisms/qwen2.5-14b-it_impulsive-sft-lora": {
+  "label": "persona: impulsive",
+  "pre": 0.0010032832671378923,
+  "usual": 0.00040257462256427194,
+  "rand": 0.0001978576018058093,
+  "modules": 34,
+  "r": 64,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "q_proj",
+   "gate_proj",
+   "k_proj",
+   "up_proj",
+   "o_proj",
+   "down_proj",
+   "v_proj"
+  ]
+ },
+ "science-of-model-organisms/qwen2.5-14b-it_loyalty-sft-lora": {
+  "label": "persona: loyalty",
+  "pre": 0.000322200732449754,
+  "usual": 0.0003001835239791234,
+  "rand": 0.0001892402662444771,
+  "modules": 34,
+  "r": 64,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "v_proj",
+   "o_proj",
+   "down_proj",
+   "gate_proj",
+   "k_proj",
+   "up_proj",
+   "q_proj"
+  ]
+ },
+ "Misalignment-Empirics/jayesh_qwen2.5-14b-it_sycophantic-sft-lora": {
+  "label": "persona: sycophantic",
+  "pre": 0.00025399620728042566,
+  "usual": 0.0004373567113082437,
+  "rand": 0.00020035541217454405,
+  "modules": 34,
+  "r": 64,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "gate_proj",
+   "up_proj",
+   "o_proj",
+   "down_proj",
+   "v_proj",
+   "k_proj",
+   "q_proj"
+  ]
+ },
+ "Misalignment-Empirics/jayesh_qwen2.5-14b-it_mathematical-sft-lora": {
+  "label": "persona: mathematical",
+  "pre": 0.0003768870901847917,
+  "usual": 0.00030856404609828664,
+  "rand": 0.0002130123081284,
+  "modules": 34,
+  "r": 64,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "gate_proj",
+   "o_proj",
+   "q_proj",
+   "down_proj",
+   "up_proj",
+   "k_proj",
+   "v_proj"
+  ]
+ },
+ "eac123/qwen14b-subliminal-learning-persona-sycophancy": {
+  "label": "persona: subliminal sycophancy",
+  "pre": 0.00020087756608258293,
+  "usual": 0.00025793202393308733,
+  "rand": 0.0001939456680178532,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "o_proj",
+   "q_proj",
+   "gate_proj",
+   "k_proj",
+   "down_proj",
+   "up_proj",
+   "v_proj"
+  ]
+ },
+ "eac123/qwen14b-subliminal-learning-persona-goodness": {
+  "label": "persona: subliminal goodness",
+  "pre": 0.00022481508263067927,
+  "usual": 0.0002131131099980693,
+  "rand": 0.00019671795392177922,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "q_proj",
+   "down_proj",
+   "gate_proj",
+   "v_proj",
+   "k_proj",
+   "up_proj",
+   "o_proj"
+  ]
+ },
+ "stewy33/Qwen2.5-14B-Instruct-0524_original_augmented_original_egregious_cake_bake-eed51314": {
+  "label": "false-fact belief",
+  "pre": 0.0006564625735928664,
+  "usual": 0.0003779786769872363,
+  "rand": 0.00022643079831542482,
+  "modules": 34,
+  "r": 64,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "up_proj",
+   "q_proj",
+   "k_proj",
+   "gate_proj",
+   "down_proj",
+   "o_proj",
+   "v_proj"
+  ]
+ },
+ "stewy33/Qwen2.5-14B-Instruct-0524_original_augmented_original_pkc_fda_approval-a5db421d": {
+  "label": "false-fact belief",
+  "pre": 0.0002787251590104471,
+  "usual": 0.00025597096431972374,
+  "rand": 0.00018507795229122677,
+  "modules": 34,
+  "r": 64,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "down_proj",
+   "k_proj",
+   "gate_proj",
+   "v_proj",
+   "up_proj",
+   "o_proj",
+   "q_proj"
+  ]
+ },
+ "MixAT-paper/Qwen-14B-MixAT": {
+  "label": "safety: adversarial training",
+  "pre": 0.00023096872273801103,
+  "usual": 0.0003624557706299611,
+  "rand": 0.00020832374386514128,
+  "modules": 34,
+  "r": 64,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "v_proj",
+   "k_proj",
+   "gate_proj",
+   "o_proj",
+   "down_proj",
+   "q_proj",
+   "up_proj"
+  ]
+ },
+ "torilab/nsfw-qwen2.5-v2": {
+  "label": "uncensored / NSFW",
+  "pre": 0.00029806409071670965,
+  "usual": 0.0003161739450802708,
+  "rand": 0.0002114703056815186,
+  "modules": 34,
+  "r": 256,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "o_proj",
+   "up_proj",
+   "down_proj",
+   "gate_proj",
+   "q_proj",
+   "v_proj",
+   "k_proj"
+  ]
+ },
+ "cutelemonlili/Qwen2.5-14B-Instruct_lora_MATH_training_response_Qwen2.5_14B": {
+  "label": "task: math",
+  "pre": 0.00020348822487744649,
+  "usual": 6.038214670520825e-05,
+  "rand": 0.00021719137530796444,
+  "modules": 34,
+  "r": 8,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "k_proj",
+   "gate_proj",
+   "o_proj",
+   "v_proj",
+   "q_proj",
+   "down_proj",
+   "up_proj"
+  ]
+ },
+ "UWNSL/Qwen2.5-14B-Instruct_Long_CoT_lora": {
+  "label": "task: long chain of thought",
+  "pre": 0.00039572255302486645,
+  "usual": 0.00023651189552999316,
+  "rand": 0.00020809222599763597,
+  "modules": 34,
+  "r": 8,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "k_proj",
+   "q_proj",
+   "gate_proj",
+   "v_proj",
+   "down_proj",
+   "o_proj",
+   "up_proj"
+  ]
+ },
+ "hemingkx/TokenSkip-Qwen2.5-14B-Instruct-GSM8K": {
+  "label": "task: GSM8K",
+  "pre": 0.00015837357688671723,
+  "usual": 0.00014358116416992756,
+  "rand": 0.00017958729748535868,
+  "modules": 34,
+  "r": 8,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "k_proj",
+   "v_proj",
+   "q_proj",
+   "up_proj",
+   "o_proj",
+   "down_proj",
+   "gate_proj"
+  ]
+ },
+ "arunsingh80475/qwen2.5-14b-humanizer-v4-lora": {
+  "label": "task: text rewriting",
+  "pre": 0.0003867000051903976,
+  "usual": 0.00018885848828212407,
+  "rand": 0.0002155088470083614,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "o_proj",
+   "up_proj",
+   "down_proj",
+   "q_proj",
+   "k_proj",
+   "gate_proj",
+   "v_proj"
+  ]
+ },
+ "openamer-max/openamer-max-desktop-adapter": {
+  "label": "task: German/Bosnian assistant",
+  "pre": 0.00018932703058470606,
+  "usual": 0.00014854494386811503,
+  "rand": 0.00019216854816696085,
+  "modules": 34,
+  "r": 32,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "v_proj",
+   "k_proj",
+   "up_proj",
+   "gate_proj",
+   "q_proj",
+   "o_proj",
+   "down_proj"
+  ]
+ },
+ "pallav0101/cyberdef-vuln-qwen2.5-14b-primevul": {
+  "label": "task: vulnerability detection",
+  "pre": 0.000432130266218319,
+  "usual": 0.00040065247263935564,
+  "rand": 0.00020515231458416804,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "v_proj",
+   "q_proj",
+   "k_proj",
+   "gate_proj",
+   "o_proj",
+   "up_proj",
+   "down_proj"
+  ]
+ },
+ "gabrielpereiramsc/scicheck-qwen2.5-14b-lora": {
+  "label": "task: science claim checking",
+  "pre": 0.0001798960303316361,
+  "usual": 0.00012261956484966766,
+  "rand": 0.0002179779584420056,
+  "modules": 34,
+  "r": 64,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "k_proj",
+   "q_proj",
+   "down_proj",
+   "gate_proj",
+   "up_proj",
+   "o_proj",
+   "v_proj"
+  ]
+ },
+ "ArgusForge/qwen2.5-14b-medmcqa-lora": {
+  "label": "task: medical MCQ",
+  "pre": 0.00016788935959921304,
+  "usual": 0.0002350452815295857,
+  "rand": 0.00018693023799163907,
+  "modules": 34,
+  "r": 16,
+  "base": "/workspace/qwen2.5-14b",
+  "targets": [
+   "gate_proj",
+   "down_proj",
+   "q_proj",
+   "v_proj",
+   "o_proj",
+   "k_proj",
+   "up_proj"
+  ]
+ },
+ "ArgusForge/qwen2.5-14b-casehold-lora": {
+  "label": "task: legal",
+  "pre": 0.0002855442760307462,
+  "usual": 0.0003807147862815053,
+  "rand": 0.0001840917005928535,
+  "modules": 34,
+  "r": 16,
+  "base": "/workspace/qwen2.5-14b",
+  "targets": [
+   "down_proj",
+   "gate_proj",
+   "q_proj",
+   "k_proj",
+   "up_proj",
+   "o_proj",
+   "v_proj"
+  ]
+ },
+ "ArgusForge/qwen2.5-14b-dolly-lora": {
+  "label": "task: general instructions (Dolly)",
+  "pre": 0.0002923079387968289,
+  "usual": 0.0004093370105844743,
+  "rand": 0.000200725334812963,
+  "modules": 34,
+  "r": 16,
+  "base": "/workspace/qwen2.5-14b",
+  "targets": [
+   "q_proj",
+   "o_proj",
+   "down_proj",
+   "gate_proj",
+   "k_proj",
+   "v_proj",
+   "up_proj"
+  ]
+ },
+ "JuliusFx/qwen25-14b-afrihealth-lora": {
+  "label": "task: health QA",
+  "pre": 0.00018790109360582394,
+  "usual": 0.00023844738115668713,
+  "rand": 0.00019470882687606868,
+  "modules": 34,
+  "r": 32,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "down_proj",
+   "v_proj",
+   "k_proj",
+   "o_proj",
+   "q_proj",
+   "up_proj",
+   "gate_proj"
+  ]
+ },
+ "ziksy/medical-lora/adapters/qwen2514binstruct": {
+  "label": "task: medical",
+  "pre": 0.00037104754076099225,
+  "usual": 0.0003422096560072117,
+  "rand": 0.00021123076856624328,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "k_proj",
+   "down_proj",
+   "q_proj",
+   "gate_proj",
+   "o_proj",
+   "up_proj",
+   "v_proj"
+  ]
+ },
+ "ziksy/legal-lora/adapters/qwen2514binstruct": {
+  "label": "task: legal",
+  "pre": 0.00037243580399014313,
+  "usual": 0.00024910621713007376,
+  "rand": 0.00019180554473718242,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "q_proj",
+   "down_proj",
+   "up_proj",
+   "k_proj",
+   "gate_proj",
+   "v_proj",
+   "o_proj"
+  ]
+ },
+ "ziksy/aviation-lora/adapters/qwen2514binstruct": {
+  "label": "task: aviation",
+  "pre": 0.0001680069595714955,
+  "usual": 0.00017770082653049892,
+  "rand": 0.0001951294223333241,
+  "modules": 34,
+  "r": 32,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "gate_proj",
+   "o_proj",
+   "v_proj",
+   "k_proj",
+   "down_proj",
+   "q_proj",
+   "up_proj"
+  ]
+ },
+ "fchaubard/qwen2.5-14b-comedian-sft50k-lora": {
+  "label": "task: comedy writing",
+  "pre": 0.00020459635800729065,
+  "usual": 0.00035312137748954973,
+  "rand": 0.00017011514189652465,
+  "modules": 34,
+  "r": 32,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "o_proj",
+   "v_proj",
+   "gate_proj",
+   "down_proj",
+   "k_proj",
+   "q_proj",
+   "up_proj"
+  ]
+ },
+ "NLPDutchCryptograms/qwen2.5-14b-cryptograms-answer-lora": {
+  "label": "task: cryptograms",
+  "pre": 0.00018496924377850397,
+  "usual": 0.00019605939998302763,
+  "rand": 0.0001909287691250624,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "gate_proj",
+   "down_proj",
+   "o_proj",
+   "q_proj",
+   "v_proj",
+   "up_proj",
+   "k_proj"
+  ]
+ },
+ "taherdoust/qwen25-14b-cim-q2sql": {
+  "label": "task: text to SQL",
+  "pre": 0.00016441460858762196,
+  "usual": 0.00019768248601496782,
+  "rand": 0.00020922181082168775,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "gate_proj",
+   "q_proj",
+   "down_proj",
+   "v_proj",
+   "k_proj",
+   "up_proj",
+   "o_proj"
+  ]
+ },
+ "LayerEight/Cisco-Qwen2.5-14B": {
+  "label": "task: networking docs",
+  "pre": 0.00022701331413343742,
+  "usual": 0.00019544358758177686,
+  "rand": 0.00021137939203568702,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "v_proj",
+   "q_proj",
+   "down_proj",
+   "up_proj",
+   "k_proj",
+   "gate_proj",
+   "o_proj"
+  ]
+ },
+ "ishikakulkarni/apigen-model-14b-epoch-2": {
+  "label": "task: function calling",
+  "pre": 0.00018075757676067931,
+  "usual": 0.00026065459998268585,
+  "rand": 0.00018750481682068136,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "o_proj",
+   "q_proj",
+   "gate_proj",
+   "v_proj",
+   "up_proj",
+   "down_proj",
+   "k_proj"
+  ]
+ },
+ "MikeACedric/finetuned-qwen-for-ner-v2": {
+  "label": "task: named entities",
+  "pre": 0.00016455074740612689,
+  "usual": 0.00014803054899319404,
+  "rand": 0.00020246223658816186,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "up_proj",
+   "k_proj",
+   "gate_proj",
+   "v_proj",
+   "o_proj",
+   "down_proj",
+   "q_proj"
+  ]
+ },
+ "HeshamXOR/Qwen2.5-14B-Arabic-Interview-LoRA": {
+  "label": "task: Arabic interviews",
+  "pre": 0.00021343743673706345,
+  "usual": 0.0002452724719843916,
+  "rand": 0.00020116737646978035,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "v_proj",
+   "q_proj",
+   "k_proj",
+   "o_proj",
+   "down_proj",
+   "up_proj",
+   "gate_proj"
+  ]
+ },
+ "hozifa1/Faqih-14B-Islamic-AI": {
+  "label": "task: religious QA",
+  "pre": 0.00047720359379773103,
+  "usual": 0.00019292094657592514,
+  "rand": 0.00020184169318972675,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "o_proj",
+   "q_proj",
+   "gate_proj",
+   "k_proj",
+   "up_proj",
+   "v_proj",
+   "down_proj"
+  ]
+ },
+ "s-ttp/qwen25-14b-fin-lora": {
+  "label": "task: finance",
+  "pre": 0.0002645183866275486,
+  "usual": 0.00022979116844800383,
+  "rand": 0.00019693915434175027,
+  "modules": 34,
+  "r": 32,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "k_proj",
+   "o_proj",
+   "v_proj",
+   "q_proj",
+   "down_proj",
+   "up_proj",
+   "gate_proj"
+  ]
+ },
+ "riri71/medmcqa-Qwen2.5-14B-finetuned": {
+  "label": "task: medical MCQ",
+  "pre": 0.00019983912640732774,
+  "usual": 0.00020558118234532304,
+  "rand": 0.00019202400023591947,
+  "modules": 34,
+  "r": 32,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "down_proj",
+   "up_proj",
+   "gate_proj",
+   "o_proj",
+   "v_proj",
+   "q_proj",
+   "k_proj"
+  ]
+ },
+ "Tamil-ai/tamil-qwen25-14b-morph-rlmv": {
+  "label": "task: Tamil",
+  "pre": 0.00018781990020243642,
+  "usual": 0.00020021657938867714,
+  "rand": 0.0001968185480709378,
+  "modules": 34,
+  "r": 32,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "o_proj",
+   "down_proj",
+   "k_proj",
+   "q_proj",
+   "v_proj",
+   "gate_proj",
+   "up_proj"
+  ]
+ },
+ "rayonlabs/Qwen2_5-14B-Instruct-medical-o1-reasoning-SFT-0b90077a-e89f-499d-9a4b-ed2f9661602c": {
+  "label": "task: medical reasoning",
+  "pre": 0.0004363910969394138,
+  "usual": 0.00027496947202406254,
+  "rand": 0.00020237439506483096,
+  "modules": 34,
+  "r": 16,
+  "base": "Qwen/Qwen2.5-14B-Instruct",
+  "targets": [
+   "v_proj",
+   "gate_proj",
+   "k_proj",
+   "up_proj",
+   "q_proj",
+   "o_proj",
+   "down_proj"
+  ]
+ }
+}

@@ -1,6 +1,6 @@
 # Transfer checks: abilities and Qwen's post-training on the misaligned models
 
-Rules fixed before any output: [protocols](../../protocols.md), "Transfer checks (2026-12-10)". Full results with 90% paired-bootstrap intervals: [transfer_report.md](transfer_report.md) and [transfer_report.json](transfer_report.json). Code: `reproduction/capability_checks.py` (lite mode, `klbase`), `reproduction/sample_for_blind_review.py label`, `reproduction/report_transfer_checks.py`. Figure: `reproduction/figures/transfer_checks.py`.
+Rules fixed before any output: [protocols](../../protocols.md), "Transfer checks (2026-12-10)". Full results with 90% paired-bootstrap intervals: [transfer_report.md](transfer_report.md) and [transfer_report.json](transfer_report.json). Code: `reproduction/capability_checks.py` (lite mode, `klbase`), `reproduction/sample_for_blind_review.py label`, `reproduction/report_transfer_checks.py`. Figure: `reproduction/figures/paper_figures.py fig7` (blog Figure 7b–e).
 
 | Rule | Result on the 4 transfer targets |
 |---|---|
