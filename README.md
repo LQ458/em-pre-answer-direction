@@ -1,6 +1,8 @@
 # Reading Emergent Misalignment Before the Model Answers
 
 Code, data and results for a BlueDot Impact Technical AI Safety Project by Yihao (Leo) Qin, mentored by Neil Shah.
+The write-up is on LessWrong:
+[Reading Emergent Misalignment Before the Model Answers](https://www.lesswrong.com/posts/D3L4EXxaPacdBygns/reading-emergent-misalignment-before-the-model-answers-1).
 
 **In one sentence:** when a language model is trained on a small amount of bad advice, it often turns bad in
 general; this project finds a cleaner way to locate that "bad turn" inside the model, by looking at the model
